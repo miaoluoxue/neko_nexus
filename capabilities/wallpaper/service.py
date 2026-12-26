@@ -3,7 +3,7 @@ from io import BytesIO
 
 from PIL import Image, ImageOps
 
-from ...core.registry import SOURCES, allowed
+from ...core.registry import SOURCES, allowed, available
 from ...adapters.transport import download, request
 
 
@@ -28,7 +28,7 @@ def normalize(raw, shape):
 
 def resolve(theme, shape, get=request, config=None):
     failure = 'unavailable'
-    for source in SOURCES:
+    for source in available(config):
         if source.key not in allowed(config) or theme != source.theme or shape not in ('any', source.shape):
             continue
         try:

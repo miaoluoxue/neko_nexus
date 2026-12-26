@@ -1,3 +1,4 @@
+from .panel import dispatch
 from plugin.sdk.plugin import NekoPluginBase, Ok, neko_plugin, plugin_entry
 
 from ..core.conversation import Conversation, identity
@@ -62,3 +63,9 @@ class NekoNexusPlugin(NekoPluginBase):
     async def _share(self, theme, shape, target):
         status, _ = await share_batch(self.push_message, theme, shape, target, 1)
         return status
+
+    @plugin_entry(id='manage_sources', name='接口管理', timeout=18, metadata={'agent_hidden': True},
+                  input_schema={'type': 'object', 'properties': {'revision': {'type': 'string'},
+                                                               'change': {'type': 'object'}}})
+    async def manage_sources(self, revision='', change=None, **kwargs):
+        return Ok(await dispatch(revision, change))

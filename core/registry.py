@@ -80,7 +80,7 @@ def load(directory=ROOT / 'data/packs/wallpaper'):
 SOURCES, ISSUES = load()
 
 
-def allowed(path=None, sources=SOURCES):
+def settings(path=None):
     # 只有新配置不存在时才读取旧版开关。
     for candidate in (SETTINGS, LEGACY) if path is None else (path,):
         try:
@@ -89,12 +89,47 @@ def allowed(path=None, sources=SOURCES):
         except FileNotFoundError:
             continue
         except (OSError, ValueError, RecursionError):
-            return set()
+            return None
     else:
         data = {'enabled': True, 'sources': list(DEFAULT)}
-    if not isinstance(data, dict) or data.get('enabled') is not True:
-        return set()
-    keys, disabled = data.get('sources'), data.get('disabled_providers', [])
-    if not strings(keys) or not strings(disabled):
-        return set()
-    return set(keys).intersection(s.key for s in sources if s.provider not in disabled)
+    if not isinstance(data, dict) or type(data.get('enabled')) is not bool:
+        return None
+    if not strings(data.get('sources')) or not strings(data.get('disabled_providers', [])):
+        return None
+    return data
+
+
+def catalog(data):
+    custom = data.get('custom', [])
+    if not isinstance(custom, list) or len(custom) > 200:
+        raise ValueError('自定义来源数量无效')
+    hosts = {s.provider: s.hosts for s in SOURCES}
+    result = []
+    used = {s.key for s in SOURCES}
+    for row in custom:
+        if not isinstance(row, dict) or not isinstance(row.get('provider'), str) or row['provider'] not in hosts:
+            raise ValueError('请选择已安装平台')
+        item = row.copy()
+        provider = item.pop('provider')
+        source = parse_source(item, provider, hosts[provider])
+        if source.key in used or len(source.url) > 2048:
+            raise ValueError('编号重复或地址过长')
+        used.add(source.key)
+        result.append(source)
+    return (*result, *SOURCES)
+
+
+def available(path=None, sources=None):
+    data = settings(path)
+    if not data or not data['enabled']:
+        return ()
+    try:
+        pool = catalog(data) if sources is None else sources
+    except ValueError:
+        return ()
+    disabled = data.get('disabled_providers', [])
+    return tuple(s for s in pool if s.key in data['sources'] and s.provider not in disabled)
+
+
+def allowed(path=None, sources=None):
+    return {s.key for s in available(path, sources)}
