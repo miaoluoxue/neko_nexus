@@ -4,7 +4,7 @@ type = "plugin"
 name = "猫枢 · Neko Nexus"
 description = "管理多平台 API，按授权为猫娘提供文本、信息查询、链接和图片分享能力。"
 keywords = ["API", "查询", "解析", "壁纸", "二次元图片", "萌系插画"]
-version = "0.6.0"
+version = "0.7.0"
 entry = "plugin.plugins.neko_nexus:NekoNexusPlugin"
 
 [plugin.author]

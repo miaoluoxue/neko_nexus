@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
-from . import registry as reg, integrations as api
+from . import registry as reg, integrations as api, categories as cat
 
 LOCK = Lock()
 
@@ -24,8 +24,11 @@ def snapshot():
     for r in data.get('services', []):
         rows.append(dict(r, host=api.platforms(data)[r['provider']], builtin=False, enabled=r['id'] in data['sources']))
     for row in rows:
+        row['category'] = cat.group(data, row['id'], row.get('kind', 'image'))
         row['chat'] = row['id'] not in data.get('no_chat', [])
-    return dict(platforms=api.platforms(data), fixed=list({s.provider for s in reg.SOURCES}), events=api.events(),
+    return dict(categories=cat.names(data), presets=list(cat.PRESETS['names']),
+                defaultCategory=data.get('default_category', 'other'), defaultPlatform=data.get('default_platform', ''),
+                blockedCategories=data.get('disabled_categories', []), platforms=api.platforms(data), fixed=list({s.provider for s in reg.SOURCES}), events=api.events(),
                 revision=revision, rows=rows, enabled=data['enabled'], disabled=data.get('disabled_providers', []))
 
 
@@ -41,7 +44,19 @@ def update(revision, change):
         if action in ('global', 'source', 'provider') and type(flag) is not bool:
             raise ValueError('开关值错误')
         keys = set(data['sources'])
-        if action in ('platform_add', 'platform_delete', 'service_add', 'service_edit', 'service_delete'):
+        group = change.get('category')
+        saving = action in ('service_add', 'service_edit', 'add', 'edit')
+        if saving and change.get('newCategory'):
+            group = cat.change(data, 'category_add', '', change['newCategory'])
+        if action in ('service_add', 'service_edit') and change.get('newHost'):
+            api.change_service(data, dict(action='platform_add', id=change['row']['provider'], host=change['newHost']))
+        if action.startswith('category_'):
+            cat.change(data, action, key, flag)
+        elif action == 'classify' and key in {r['id'] for r in state['rows']}:
+            cat.assign(data, key, flag)
+        elif action == 'default_platform' and (not key or key in api.platforms(data)):
+            data['default_platform'] = key
+        elif action in ('platform_add', 'platform_delete', 'service_add', 'service_edit', 'service_delete'):
             api.change_service(data, change)
             keys = set(data['sources'])
         elif action == 'chat' and type(flag) is bool and key in {r['id'] for r in state['rows']}:
@@ -76,6 +91,17 @@ def update(revision, change):
                     keys.discard(key)
         else:
             raise ValueError('未知操作或来源')
+        if saving and group:
+            cat.assign(data, key, group)
+            if change.get('remember') is True:
+                data['default_category'] = group
+                data['default_platform'] = change['row']['provider']
+        if action in ('service_delete', 'delete'):
+            data.get('membership', {}).pop(key, None)
+        if action == 'platform_delete':
+            if key == data.get('default_platform'):
+                data.pop('default_platform')
+            data['disabled_providers'] = sorted(set(data.get('disabled_providers', [])) - {key})
         data['sources'] = sorted(keys)
         reg.catalog(data)
         path = reg.SETTINGS

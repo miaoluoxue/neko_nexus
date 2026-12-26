@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from . import categories
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,6 +130,7 @@ def available(path=None, sources=None, chat=True):
         return ()
     disabled = data.get('disabled_providers', [])
     return tuple(s for s in pool if s.key in data['sources'] and s.provider not in disabled
+                 and categories.enabled(data, s.key)
                  and (not chat or s.key not in data.get('no_chat', [])))
 
 

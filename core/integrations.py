@@ -3,7 +3,7 @@ from collections import deque
 from datetime import datetime
 from threading import Lock
 
-from . import registry as reg
+from . import registry as reg, categories
 
 EVENTS = deque(maxlen=80)
 LOCK = Lock()
@@ -92,6 +92,8 @@ def active(data, chat=True):
     rows = []
     for row in data.get('services', []):
         if row['id'] not in data['sources'] or row['provider'] in data.get('disabled_providers', []):
+            continue
+        if not categories.enabled(data, row['id'], row['kind']):
             continue
         if chat and row['id'] in data.get('no_chat', []):
             continue

@@ -1,0 +1,8 @@
+{
+  "names": {
+    "images": "图片素材", "videos": "视频", "links": "链接解析",
+    "info": "信息查询", "tools": "实用工具", "fun": "娱乐互动",
+    "game": "游戏服务", "other": "未分类"
+  },
+  "legacy": {"image":"images", "video":"videos", "link":"links", "json":"info", "text":"info"}
+}
