@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
-from . import registry as reg
+from . import registry as reg, integrations as api
 
 LOCK = Lock()
 
@@ -21,7 +21,12 @@ def snapshot():
         rows.append(dict(id=s.key, provider=s.provider, host=url.hostname, theme=s.theme, shape=s.shape,
                          path=url.path, query=dict(parse_qsl(url.query, keep_blank_values=True)),
                          field=list(s.field), builtin=s in reg.SOURCES, enabled=s.key in data['sources']))
-    return dict(revision=revision, rows=rows, enabled=data['enabled'], disabled=data.get('disabled_providers', []))
+    for r in data.get('services', []):
+        rows.append(dict(r, host=api.platforms(data)[r['provider']], builtin=False, enabled=r['id'] in data['sources']))
+    for row in rows:
+        row['chat'] = row['id'] not in data.get('no_chat', [])
+    return dict(platforms=api.platforms(data), fixed=list({s.provider for s in reg.SOURCES}), events=api.events(),
+                revision=revision, rows=rows, enabled=data['enabled'], disabled=data.get('disabled_providers', []))
 
 
 def update(revision, change):
@@ -36,15 +41,24 @@ def update(revision, change):
         if action in ('global', 'source', 'provider') and type(flag) is not bool:
             raise ValueError('开关值错误')
         keys = set(data['sources'])
-        if action == 'global':
+        if action in ('platform_add', 'platform_delete', 'service_add', 'service_edit', 'service_delete'):
+            api.change_service(data, change)
+            keys = set(data['sources'])
+        elif action == 'chat' and type(flag) is bool and key in {r['id'] for r in state['rows']}:
+            blocked = set(data.get('no_chat', []))
+            (blocked.discard if flag else blocked.add)(key)
+            data['no_chat'] = sorted(blocked)
+        elif action == 'global':
             data['enabled'] = flag
-        elif action == 'provider' and key in {s.provider for s in reg.SOURCES}:
+        elif action == 'provider' and key in api.platforms(data):
             disabled = set(data.get('disabled_providers', []))
             (disabled.discard if flag else disabled.add)(key)
             data['disabled_providers'] = sorted(disabled)
         elif action == 'source' and key in {r['id'] for r in state['rows']}:
             (keys.add if flag else keys.discard)(key)
         elif action in ('add', 'edit', 'delete'):
+            if key in {r['id'] for r in data.get('services', [])}:
+                raise ValueError('编号已使用')
             rows = data.setdefault('custom', [])
             if action != 'add':
                 index = next((i for i, r in enumerate(rows) if r['id'] == key), None)

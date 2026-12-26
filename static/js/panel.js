@@ -1,0 +1,75 @@
+const $=id=>document.getElementById(id);
+const pages=['能力目录','服务平台','适配实验室','聊天授权','调用记录'];
+const tips=['按返回类型管理接口。启用后可测试，单独授权后猫娘才能使用。','绑定 HTTPS 域名。暂停服务平台不会改变单个接口的开关。','粘贴脱敏样本，选择要交给猫娘的内容。分析只在本页进行。','允许猫娘在对话中调用指定接口。停用接口后授权仍保留。','仅保留本次运行最近 80 次通用接口调用，不记录原文和响应。'];
+const labels={text:'文本',json:'结构化数据',image:'图片',video:'视频链接',link:'链接解析'};
+const paths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1','M8 3h8m-6 0v7L4 20h16l-6-10V3M8 14h8','M3 4h18v13H10l-6 4v-4H3zM8 10l3 3 5-6','M3 12a9 9 0 1 0 3-6L3 9m0-5v5h5m4-2v6l4 2'];
+const figures={image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h1',text:'M4 6h16M4 12h16M4 18h9',json:'M9 3H6v7l-3 2 3 2v7h3M15 3h3v7l3 2-3 2v7h-3',video:'M3 5h18v14H3zM10 9l5 3-5 3z',link:'M9 15l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3'};
+let state,tab=0,category='',busy=false;
+const node=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
+function icon(path){const span=node('span');span.innerHTML=`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;return span.firstChild}
+function button(text,fn,cls=''){const b=node('button',cls,text);b.type='button';b.onclick=fn;return b}
+function toggle(flag,label,action,id){const el=node('input');el.type='checkbox';el.checked=flag;el.setAttribute('aria-label',label);el.onchange=()=>{el.checked=flag;sync({action,id,value:!flag})};return el}
+function note(text=''){$('note').textContent=text;$('note').hidden=!text}
+async function sync(change){
+ if(busy)return;busy=true;document.body.ariaBusy='true';$('master').disabled=true;$('err').textContent='';note('正在处理…');
+ try{const result=await run(change);if(result.error)throw Error(result.error);
+ if(change?.action==='test'){note();const el=$('output');if(!el)return;el.replaceChildren();if(result.image){const img=node('img');img.src='data:image/jpeg;base64,'+result.image;el.append(img)}else el.textContent=result.output;return}
+ state=result;$('dialog').close();$('master').checked=state.enabled;$('add').disabled=false;note(state.enabled?'':'总开关已关闭。下级开关已保留，测试和聊天均暂停。');render();
+ }catch(e){if($('dialog').open){$('err').textContent=e.message;note()}else note(e.message+' 请在 N.E.K.O 中确认插件已启动并刷新。')}
+ finally{busy=false;document.body.ariaBusy='false';$('master').disabled=!state}
+}
+function openForm(title,html,submit){$('form').oninput=null;$('heading').textContent=title;$('err').textContent='';$('form').innerHTML=html;$('form').onsubmit=e=>{e.preventDefault();try{submit()}catch(e){$('err').textContent=e.message}};if(!$('dialog').open)$('dialog').showModal()}
+function platform(){openForm('添加服务平台',`<label>平台编号<input id="pid" required pattern="[a-z][a-z0-9_]*" placeholder="例如 my_service"></label><label>公网域名<input id="domain" required placeholder="api.example.com"></label><small>只填可信 HTTPS 域名，不含路径、端口或密钥。</small><button class="primary">保存平台</button>`,()=>sync({action:'platform_add',id:$('pid').value.trim(),host:$('domain').value.trim()}))}
+const title=r=>r.name||((r.theme==='anime'?'二次元':'萌系')+(r.shape==='portrait'?'竖屏':'横屏')+'壁纸');
+function sourceStatus(r){return !state.enabled||!r.enabled||state.disabled.includes(r.provider)?'已停用':r.chat?'可调用':'仅测试'}
+function edit(row={},copy=false){
+ const legacy=!!row.theme,existing=!!row.id&&!copy,locked=existing&&row.builtin;
+ openForm(locked?'内置来源详情':existing?'编辑接口':legacy?'复制壁纸来源':'接入 API',`<fieldset id="inputs"><legend>能力定义</legend>
+ <div class="grid"><label>平台<select id="provider" required></select></label><label>接口编号<input id="id" required pattern="[a-z][a-z0-9_]*" placeholder="如 city_lookup_1"></label></div>
+ ${legacy?'<div class="grid"><label>壁纸主题<select id="theme"><option value="anime">二次元</option><option value="moe">萌系</option></select></label><label>方向<select id="shape"><option value="landscape">横屏</option><option value="portrait">竖屏</option></select></label></div>':`<div class="grid"><label>名称<input id="name" required placeholder="如 城市查询"></label><label>能力编号 · 相同编号可换源<input id="capability" required pattern="[a-z][a-z0-9_]*" placeholder="city_lookup"></label></div><label>何时使用<input id="description" placeholder="向猫娘说明用途与所需输入"></label>`}</fieldset>
+ <fieldset id="req"><legend>请求与参数</legend><div class="grid"><label>请求方式<select id="method"><option>GET</option><option value="POST">POST · JSON</option></select></label><label>请求路径<input id="path" required placeholder="/v1/search"></label></div><small id="url"></small>
+ <label>固定参数 · JSON 对象<textarea id="query" rows="2" spellcheck="false"></textarea></label>
+ ${legacy?'':`<div class="grid"><label>聊天输入映射到<input id="input" placeholder="如 keyword，留空不传"></label><label>优先级 · 越大越优先<input id="priority" type="number" min="0" max="100" required></label></div>`}</fieldset>
+ <fieldset id="response"><legend>响应与交付</legend><div class="grid"><label>返回类型<select id="kind"></select></label><label>JSON 字段路径<input id="field" placeholder="如 data.items.0.title"></label></div><small id="delivery"></small></fieldset>
+ <small>仅限无需认证的只读服务，不填密钥。通用接口保存后请重新启用并授权。</small><div class="actions" id="ops"></div>`,()=>{
+ const read=id=>$(id).value.trim();const r={id:read('id'),provider:read('provider'),path:read('path'),query:JSON.parse(read('query')||'{}')};
+ if(legacy)Object.assign(r,{theme:read('theme'),shape:read('shape'),field:read('field')?read('field').split('.'):[]});
+ else Object.assign(r,{name:read('name'),description:read('description'),capability:read('capability'),input:read('input'),priority:Number(read('priority')),kind:read('kind'),field:read('field'),method:read('method')});
+ sync({action:(legacy?'':'service_')+(existing?'edit':'add'),id:r.id,row:r});
+ });
+ for(const p of legacy?state.fixed:Object.keys(state.platforms))$('provider').add(new Option(p,p));
+ for(const [v,t] of Object.entries(labels))$('kind').add(new Option(t,v));
+ for(const [k,v] of Object.entries(row))if(['theme','shape','provider','path','id','method','input','priority','name','capability','description','kind'].includes(k)&&$(k))$(k).value=v;
+ if(!legacy)$('priority').value=row.priority??50;
+ $('id').disabled=existing;if(copy)$('id').value=row.id+'_copy';$('field').value=legacy?row.field.join('.'):row.field||'';$('query').value=JSON.stringify(row.query||{});
+ if(legacy){$('kind').value='image';$('kind').disabled=$('method').disabled=true}
+ const update=()=>{$('url').textContent='https://'+state.platforms[$('provider').value]+($('path').value||'/');$('delivery').textContent=({text:'纯文本交给猫娘；填字段时从 JSON 提取。',json:'将结构化数据交给猫娘组织回复。',image:'直返留空；填字段时取图片地址，提交聊天图片。',video:'交付 HTTPS 视频链接，不直接播放。',link:'将解析出的 HTTPS 链接交给猫娘。'})[$('kind').value]};
+ $('form').oninput=update;update();
+ if(locked){for(const k of ['inputs','req','response'])$(k).disabled=true}else $('ops').append(node('button','primary','保存接口'));
+ if(existing){$('ops').append(button('复制为新接口',()=>edit(row,true)));if(!locked)$('ops').append(button('删除接口',()=>{if(confirm('删除此接口？'))sync({action:legacy?'delete':'service_delete',id:row.id})},'danger'))}
+}
+function test(r){openForm('测试 · '+title(r),`<pre id="testUrl"></pre>${r.input?'<label>模拟输入<input required id="testVal" maxlength="500"></label>':''}<small>使用已保存规则发起一次请求，不发送到聊天。</small><button class="primary">执行测试</button><pre id="output">等待响应</pre>`,()=>sync({action:'test',id:r.id,value:$('testVal')?.value||''}));$('testUrl').textContent=(r.method||'GET')+' https://'+r.host+r.path}
+function lab(){const box=node('div','pad');$('page').append(box);box.innerHTML=`<strong>响应样本</strong><textarea id="sample" rows="7" maxlength="65536" aria-label="响应样本"></textarea><div class="pick" id="pick"></div><label>当前提取路径 <input id="route" placeholder="单击上方字段"></label><pre id="read"></pre><div class="actions"><button id="adopt" class="primary">用这个字段接入 API</button></div>`;
+ $('sample').value=JSON.stringify({data:{items:[{title:'示例标题',url:'https://media.example.org/video.mp4'}]}},null,2);
+ function analyze(){const raw=$('sample').value;$('pick').replaceChildren();$('route').value='';$('read').textContent='';let data;
+ try{data=JSON.parse(raw)}catch{$('read').textContent='未识别为 JSON，将按纯文本处理。';return}
+ function walk(v,path){if(path.length>12||$('pick').childElementCount>=48)return;
+ if(v!==null&&typeof v==='object'){for(const [k,t] of Object.entries(v))if(/^[\p{L}\d_-]+$/u.test(k))walk(t,[...path,k]);return}
+ $('pick').append(button(path.join('.')||'根值',()=>{$('route').value=path.join('.');$('read').textContent=String(v)}))}
+ walk(data,[]);$('pick').firstChild?.click()}
+ $('route').readOnly=true;$('sample').oninput=analyze;analyze();$('adopt').onclick=()=>edit({field:$('route').value,kind:/\.mp4\b/.test($('read').textContent)?'video':/^https:/.test($('read').textContent)?'link':'text'});
+}
+function render(){if(!state)return;const root=$('page');root.replaceChildren();$('title').textContent=pages[tab];$('sub').textContent=tips[tab];$('nav').replaceChildren();
+ pages.forEach((p,i)=>{const b=button(p,()=>{tab=i;category='';$('search').value='';$('scope').value='';render()},tab===i?'current':'');b.prepend(icon(paths[i]));$('nav').append(b)});
+ $('add').hidden=tab>1;$('add').textContent=tab===1?'＋ 添加平台':'＋ 接入 API';$('add').onclick=tab===1?platform:()=>edit();$('filter').hidden=$('tabs').hidden=![0,3].includes(tab);
+ if(tab===2)return lab();
+ if(tab===1){for(const [id,host] of Object.entries(state.platforms)){const e=node('article'),info=node('div','grow');info.append(node('strong','',id),node('small','',host));e.append(icon(paths[1]),info,`${state.rows.filter(r=>r.provider===id).length} 个接口`);if(!state.fixed.includes(id))e.append(button('移除',()=>{if(confirm('移除此平台？'))sync({action:'platform_delete',id})}));e.append(toggle(!state.disabled.includes(id),id,'provider',id));root.append(e)}return}
+ if(tab===4){for(const event of state.events){const e=node('article');e.append(node('small','',event.time),node('strong','grow',event.id),event.origin,event.ms+' ms',event.status);root.append(e)}if(!root.childNodes.length)root.append(node('div','pad','暂无通用调用记录。测试一个自定义接口后刷新查看。'));return}
+ $('tabs').replaceChildren();for(const [k,t] of Object.entries({'':'全部',...labels})){$('tabs').append(button(t+' '+state.rows.filter(r=>!k||(r.kind||'image')===k).length,()=>{category=k;render()},category===k?'current':''))}
+ for(const r of state.rows){const kind=r.kind||'image',label=title(r),st=sourceStatus(r);if(category&&kind!==category||$('scope').value&&st!==$('scope').value||![label,r.provider,r.id,r.capability,r.host].join(' ').toLowerCase().includes($('search').value.toLowerCase().trim()))continue;
+ const e=node('article'),g=node('div','glyph '+kind),details=node('div','grow'),buttons=node('div','actions');g.append(icon(figures[kind]));details.append(node('strong','',label),node('small','',r.provider+' / '+(r.capability||r.id)+' · '+(r.builtin?'内置':'自定义')));
+ const type=node('div','kind',labels[kind]);type.append(node('small','',r.method||'GET'));e.append(g,details,type,node('span','tag '+(st==='可调用'?'yes':''),st));
+ if(tab===3)buttons.append('允许猫娘使用',toggle(r.chat,label+' 授权','chat',r.id));else{const t=button('测试',()=>test(r));t.disabled=st==='已停用';buttons.append(t,button(r.builtin?'详情':'编辑',()=>edit(r)),toggle(r.enabled,label,'source',r.id))}e.append(buttons);root.append(e)}
+ if(!root.childNodes.length)root.append(node('div','pad','未找到对应接口。可以切换分类或接入新的 API。'));
+}
+$('dialog').onclose=()=>{$('form').oninput=null};$('close').onclick=()=>$('dialog').close();$('master').onchange=()=>{const value=$('master').checked;$('master').checked=state.enabled;sync({action:'global',value})};$('refresh').onclick=()=>sync();$('search').oninput=render;$('scope').onchange=render;sync();

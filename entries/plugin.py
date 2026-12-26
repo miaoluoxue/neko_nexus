@@ -69,3 +69,25 @@ class NekoNexusPlugin(NekoPluginBase):
                                                                'change': {'type': 'object'}}})
     async def manage_sources(self, revision='', change=None, **kwargs):
         return Ok(await dispatch(revision, change))
+
+    @plugin_entry(id='find_capability', name='查找猫枢能力', description='按关键词查找主人已授权的自定义查询服务。',
+                  input_schema={'type': 'object', 'properties': {'keyword': {'type': 'string'}}},
+                  llm_result_fields=['summary'])
+    async def find_capability(self, keyword='', **kwargs):
+        from .services import discover
+        return Ok({'summary': str(discover(keyword))})
+
+    @plugin_entry(id='invoke_capability', name='使用猫枢能力', timeout=16,
+                  description='按已发现的能力编号执行公开查询。仅提供主人要求查询的关键词，不传聊天记录或隐私数据。',
+                  input_schema={'type': 'object', 'properties': {'capability': {'type': 'string'},
+                                'value': {'type': 'string', 'maxLength': 500}}, 'required': ['capability']},
+                  llm_result_fields=['summary'])
+    async def invoke_capability(self, capability='', value='', **kwargs):
+        from .services import invoke
+        scope, call = identity(getattr(self, 'ctx', None), kwargs.get('_ctx'))
+        if not hasattr(self, '_services'):
+            self._services = Conversation()
+        async def perform():
+            return await invoke(capability, value, self.push_message, scope[0] or None)
+        result = await self._services.once(scope, call, perform)
+        return Ok(result if isinstance(result, dict) else {'summary': '执行未确认，请勿重复请求。'})

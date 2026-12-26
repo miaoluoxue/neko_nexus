@@ -5,11 +5,12 @@ from io import BytesIO
 from PIL import Image
 
 from ..core import management, registry
+from .services import invoke
 from ..capabilities.wallpaper.service import fetch, normalize
 
 
 def preview(key):
-    source = next((s for s in registry.available() if s.key == key), None)
+    source = next((s for s in registry.available(chat=False) if s.key == key), None)
     if not source:
         raise ValueError('该源未启用，请检查总开关、平台和单源。')
     data = normalize(fetch(source), source.shape)
@@ -26,6 +27,8 @@ async def dispatch(revision, change):
         if not change:
             return management.snapshot()
         if change.get('action') == 'test':
+            if any(r['id'] == change['id'] for r in (registry.settings() or {}).get('services', [])):
+                return await invoke(change['id'], change.get('value', ''))
             return await asyncio.wait_for(asyncio.to_thread(preview, change['id']), 12)
         return management.update(revision, change)
     except (KeyError, TypeError, AttributeError):

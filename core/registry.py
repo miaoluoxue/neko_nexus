@@ -119,7 +119,7 @@ def catalog(data):
     return (*result, *SOURCES)
 
 
-def available(path=None, sources=None):
+def available(path=None, sources=None, chat=True):
     data = settings(path)
     if not data or not data['enabled']:
         return ()
@@ -128,7 +128,8 @@ def available(path=None, sources=None):
     except ValueError:
         return ()
     disabled = data.get('disabled_providers', [])
-    return tuple(s for s in pool if s.key in data['sources'] and s.provider not in disabled)
+    return tuple(s for s in pool if s.key in data['sources'] and s.provider not in disabled
+                 and (not chat or s.key not in data.get('no_chat', [])))
 
 
 def allowed(path=None, sources=None):
