@@ -84,3 +84,56 @@ class Delivery(unittest.IsolatedAsyncioTestCase):
              patch.object(app, 'allowed', return_value=set()):
             await plugin.share_wallpaper()
         plugin.push_message.assert_not_called()
+
+
+class Followup(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from unittest.mock import AsyncMock
+        self.p = app.NekoNexusPlugin()
+        self.p.ctx = SimpleNamespace(_current_lanlan='小白')
+        self.p._share = AsyncMock(return_value='submitted')
+        self.ask = self.p.share_wallpaper
+
+    async def test_override(self):
+        await self.ask(theme='moe', shape='landscape')
+        await self.ask(again=True, shape='portrait')
+        self.p._share.assert_awaited_with('moe', 'portrait', '小白')
+
+    async def test_no_leak(self):
+        await self.ask(_ctx={'user_id': 1, 'channel': 'a'})
+        for user, channel, role in [(2, 'a', '小白'), (1, 'b', '小白'), (1, 'a', '小黑')]:
+            self.p.ctx._current_lanlan = role
+            result = await self.ask(again=True, _ctx={'user_id': user, 'channel': channel})
+            self.assertEqual(result['status'], 'no_history')
+
+    async def test_failed_change(self):
+        await self.ask(shape='portrait')
+        self.p._share.return_value = 'rejected'
+        await self.ask(again=True, shape='landscape')
+        await self.ask(again=True)
+        self.p._share.assert_awaited_with('anime', 'portrait', '小白')
+
+    async def test_expiry(self):
+        clock = Mock(return_value=0)
+        self.p._conversation = app.Conversation(clock)
+        await self.ask()
+        clock.return_value = 600
+        self.assertEqual((await self.ask(again=True))['status'], 'no_history')
+
+    async def test_duplicate(self):
+        import asyncio
+        async def delayed(*args):
+            await asyncio.sleep(0)
+            return 'submitted'
+        self.p._share.side_effect = delayed
+        ctx = {'host_reply': {'call_id': 'abc'}}
+        await asyncio.gather(self.ask(_ctx=ctx), self.ask(_ctx=ctx))
+        await self.ask(_ctx=ctx)
+        self.p._share.assert_awaited_once()
+        await self.ask(again=True, _ctx={'host_reply': {'call_id': 'def'}})
+        self.assertEqual(self.p._share.await_count, 2)
+
+    async def test_unknown_remote_user(self):
+        ctx = {'channel': 'group'}
+        await self.ask(_ctx=ctx)
+        self.assertEqual((await self.ask(again=True, _ctx=ctx))['status'], 'no_history')
