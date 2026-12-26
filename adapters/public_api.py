@@ -50,7 +50,7 @@ def verify_exit():
         conn.close()
 
 
-def send(host, path, method, params, limit, redirects=False, kind='text', fixed=False):
+def send(host, path, method, params, limit, redirects=False, kind='text', fixed=False, trial=None):
     check_time()
     traffic.outbound(path, params, fixed=fixed, media=redirects or kind=='image')
     revision = traffic.revision()
@@ -70,11 +70,13 @@ def send(host, path, method, params, limit, redirects=False, kind='text', fixed=
         if channel.session()[0] != token or revision == 'offline' or traffic.revision() != revision:
             raise ConnectionError('控制器或策略已变更')
         check_time()
+        if trial is not None and not trial():
+            raise PermissionError('单次请求已失效')
         conn.request(method, path, body, headers)
         response = conn.getresponse()
         if redirects and response.status in (301, 302, 303, 307, 308):
             return response.getheader('Location') or '', b''
-        data = traffic.inbound(response, limit, 'wallpaper' if redirects else kind)
+        data = traffic.inbound(response, limit, 'wallpaper' if redirects and trial is None else kind)
         if channel.session()[0] != token or revision == 'offline' or traffic.revision() != revision:
             raise ConnectionError('控制器或策略已变更')
         return ('', data) if redirects else data

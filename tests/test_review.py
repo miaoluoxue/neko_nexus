@@ -3,6 +3,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 from test_wallpaper import app
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location('test_nexus.adapters.trial',Path(__file__).resolve().parents[1]/'adapters/trial.py')
+trial = importlib.util.module_from_spec(spec)
+with patch.dict(sys.modules, {'test_nexus':app, 'test_nexus.adapters':app.adapters, 'test_nexus.sandbox':app.sandbox}):
+    spec.loader.exec_module(trial)
 
 sec = app.core.security
 reg = app.core.registry
@@ -70,3 +77,34 @@ class Reviews(unittest.IsolatedAsyncioTestCase):
         review.handle('session',lambda:state,confirm,lambda:True)
         confirm.assert_not_called()
         self.assertFalse(sec.report()[0])
+
+    def test_trial_scope(self):
+        review.prepare('session')
+        state = mgr.snapshot()
+        state.update(controller=True, policyReady=True, desktop=True)
+        row = state['rows'][0]
+        for decision in [False, 'too_long', True]:
+            review.request(row,'trial','session')
+            observe = Mock(return_value='已完成')
+            review.handle('session',lambda:state,lambda *_:decision,lambda:True,observe)
+            self.assertEqual(observe.call_count, int(decision is True))
+            self.assertFalse(sec.report()[0])
+
+    def test_trial_redirect(self):
+        row = mgr.snapshot()['rows'][0]
+        with patch.object(trial.net,'send',return_value=('https://other.example.org/img',b'')) as send:
+            self.assertIn('越界',trial.observe(row,lambda:True))
+            send.assert_called_once()
+
+    def test_trial_decode(self):
+        row = mgr.snapshot()['rows'][0]
+        with patch.object(trial.net,'send',return_value=('',b'raw')), patch.object(trial.channel,'process',return_value=b'processed') as worker:
+            self.assertIn('符合规则',trial.observe(row,lambda:True))
+            worker.assert_called_once()
+
+    def test_trial_restrict(self):
+        row = mgr.snapshot()['rows'][0]
+        with patch.object(trial.net,'send') as send:
+            for mod in ({'method':'POST'},{'input':'city'}):
+                self.assertIn('未执行',trial.observe(dict(row,**mod),lambda:True))
+            send.assert_not_called()

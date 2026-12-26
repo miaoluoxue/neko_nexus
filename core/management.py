@@ -66,12 +66,17 @@ def update(revision, change):
             if action != 'review_all' and not current:
                 raise ValueError('接口已变更，请刷新。')
             if action == 'request_permit':
+                if flag not in ('test','chat'):
+                    raise ValueError('许可类型无效')
                 if not state['policyReady'] or change.get('digest') != current['digest']:
                     raise ValueError('请刷新配置并核对出口策略。')
                 review.request(current, flag, channel.session()[0])
             else:
                 review.record(state['rows'] if action == 'review_all' else [current], 'manual')
-            return snapshot()
+            result = snapshot()
+            if action == 'review':
+                result['trial'] = review.submit(current, result, channel)
+            return result
         if action == 'revoke' and current:
             security.decide(key, current['digest'], 'revoke')
             return snapshot()
@@ -155,5 +160,6 @@ def update(revision, change):
         if saving:
             saved = next(r for r in result['rows'] if r['id'] == key)
             review.record([saved], 'auto')
+            result['trial'] = review.submit(saved, result, channel)
             result['audit'] = security.report()[1]
         return result
