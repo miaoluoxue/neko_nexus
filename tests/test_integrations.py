@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from test_wallpaper import app
+from test_wallpaper import isolated_decode, app
 
 reg = app.core.registry
 manager = app.core.management
@@ -12,6 +12,12 @@ network = app.adapters.public_api
 
 class Integration(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        control = patch.object(app.sandbox.channel, 'session', return_value=('offline-test', 8888))
+        control.start()
+        self.addCleanup(control.stop)
+        worker = patch.object(app.sandbox.channel, 'process', isolated_decode)
+        worker.start()
+        self.addCleanup(worker.stop)
         audit = TemporaryDirectory()
         self.addCleanup(audit.cleanup)
         gate = patch.object(app.core.security, 'DB', Path(audit.name) / 'test.db')
@@ -63,10 +69,11 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             self.save('service_edit', 'place', row=dict(self.row, query={'token':'secret'}))
 
-    def test_private(self):
-        with patch.object(network.socket, 'getaddrinfo', return_value=[(0,0,0,'',('127.0.0.1',443))]):
-            with self.assertRaises(ValueError):
-                network.public_socket('example.org')
+    def test_offline(self):
+        with patch.object(network.channel, 'session', side_effect=ConnectionError), patch.object(network, 'HTTPSConnection') as conn:
+            with self.assertRaises(ConnectionError):
+                network.connection('example.org')
+            conn.assert_not_called()
 
     def test_wallpaper_permission(self):
         self.save('chat', 'alcy_pc', value=False)

@@ -3,6 +3,7 @@ import asyncio
 from ...adapters.chat import deliver
 from ...core.registry import available
 from ...core import security
+from ...sandbox import channel
 from .service import resolve
 
 
@@ -11,6 +12,20 @@ def allowed():
 
 
 async def share_batch(push, theme, shape, target, count):
+    try:
+        session = channel.session()
+    except ConnectionError:
+        return 'offline', 0
+    bound = channel.BOUND.set(session)
+    try:
+        return await collect(push, theme, shape, target, count)
+    except ConnectionError:
+        return 'offline', 0
+    finally:
+        channel.BOUND.reset(bound)
+
+
+async def collect(push, theme, shape, target, count):
     loop = asyncio.get_running_loop()
     deadline = loop.time() + 12
     found = {}
@@ -38,5 +53,6 @@ async def share_batch(push, theme, shape, target, count):
     images = [data for data, key in found.items() if key in active]
     if not images:
         return 'unavailable', 0
+    channel.session()
     status = await deliver(push, images, target)
     return status, len(images) if status == 'submitted' else 0

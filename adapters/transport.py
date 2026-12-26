@@ -1,4 +1,4 @@
-import json
+from ..sandbox import channel
 from .public_api import send
 from urllib.parse import urljoin, urlsplit
 
@@ -27,10 +27,6 @@ def download(url, field, hosts, get=request):
             return body
         if len(body) > 65536:
             raise ValueError('描述过长')
-        value = json.loads(body)
-        for key in field:
-            value = value.get(key) if isinstance(value, dict) else None
-        if not isinstance(value, str) or not value:
-            raise ValueError('缺少图片地址')
+        value = channel.process('address', body, field)
         url, field = urljoin(url, value), ()
     raise ValueError('跳转过多')

@@ -1,12 +1,10 @@
 import asyncio
 import base64
 import time
-from io import BytesIO
-
-from PIL import Image
 
 from ..core import integrations as api, registry as reg, security
 from ..adapters.public_api import execute
+from ..sandbox import channel
 from ..adapters.chat import deliver
 from ..capabilities.wallpaper.service import normalize
 
@@ -32,14 +30,8 @@ def adapt(row, host, value, test):
     data = execute(row, host, value, check)
     if row['kind'] != 'image':
         return data
-    image = normalize(data, 'any')
-    if not test:
-        return image
-    with Image.open(BytesIO(image)) as view:
-        view.thumbnail((400, 300))
-        out = BytesIO()
-        view.save(out, 'JPEG')
-        return base64.b64encode(out.getvalue()).decode()
+    image = normalize(data, 'any', test)
+    return base64.b64encode(image).decode() if test else image
 
 
 async def invoke(name, value='', push=None, target=None):
@@ -62,7 +54,12 @@ async def invoke(name, value='', push=None, target=None):
         status = '失败'
         try:
             host = api.platforms(data)[row['provider']]
-            result = await asyncio.wait_for(asyncio.to_thread(adapt, row, host, value, test), 12 - (stamp-start))
+            bound = channel.BOUND.set(channel.session())
+            try:
+                result = await asyncio.wait_for(asyncio.to_thread(adapt, row, host, value, test), 12 - (stamp-start))
+                channel.session()
+            finally:
+                channel.BOUND.reset(bound)
             if not security.permitted(row['id'], security.fingerprint(row, host), 'test' if test else 'chat', False):
                 break
             if row not in api.active(reg.settings(), not test):

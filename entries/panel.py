@@ -1,11 +1,9 @@
 import asyncio
 import base64
-from io import BytesIO
-
-from PIL import Image
 
 from ..core import management, registry
 from .services import invoke
+from ..sandbox import channel
 from ..capabilities.wallpaper.service import fetch, normalize
 
 
@@ -13,13 +11,8 @@ def preview(key):
     source = next((s for s in registry.available(chat=False) if s.key == key), None)
     if not source:
         raise ValueError('该源未启用，请检查总开关、平台和单源。')
-    data = normalize(fetch(source, scope='test'), source.shape)
-    with Image.open(BytesIO(data)) as img:
-        size = f'{img.width} × {img.height}'
-        img.thumbnail((360, 240))
-        out = BytesIO()
-        img.save(out, 'JPEG', quality=74)
-    return {'image': base64.b64encode(out.getvalue()).decode(), 'size': size}
+    data = normalize(fetch(source, scope='test'), source.shape, True)
+    return {'image': base64.b64encode(data).decode()}
 
 
 async def dispatch(revision, change):
@@ -27,10 +20,13 @@ async def dispatch(revision, change):
         if not change:
             return management.snapshot()
         if change.get('action') == 'test':
+            channel.session()
             if any(r['id'] == change['id'] for r in (registry.settings() or {}).get('services', [])):
                 return await invoke(change['id'], change.get('value', ''))
             return await asyncio.wait_for(asyncio.to_thread(preview, change['id']), 12)
         return management.update(revision, change)
+    except ConnectionError:
+        return {'error': '隔离控制器或出口未就绪，已停止。'}
     except PermissionError:
         return {'error': '未取得本机许可或审计库不可用。'}
     except (KeyError, TypeError, AttributeError):

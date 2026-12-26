@@ -1,7 +1,5 @@
 from http.client import HTTPException
-from io import BytesIO
-
-from PIL import Image, ImageOps
+from ...sandbox import channel
 
 from ...core import security
 from ...core.registry import SOURCES, allowed, available
@@ -18,19 +16,8 @@ def fetch(source, get=request, scope='chat'):
     return download(source.url, source.field, source.hosts, guarded)
 
 
-def normalize(raw, shape):
-    with Image.open(BytesIO(raw), formats=['JPEG', 'PNG', 'WEBP']) as image:
-        if image.width * image.height > 16_000_000:
-            raise ValueError('图片过大')
-        view = ImageOps.exif_transpose(image)
-        if shape == 'portrait' and view.width >= view.height:
-            raise ValueError('不是竖图')
-        if shape == 'landscape' and view.width <= view.height:
-            raise ValueError('不是横图')
-        view.thumbnail((2048, 2048))
-        out = BytesIO()
-        view.convert('RGB').save(out, 'JPEG', quality=86)
-        return out.getvalue()
+def normalize(raw, shape, preview=False):
+    return channel.process('preview' if preview else 'image', raw, shape=shape)
 
 
 def resolve(theme, shape, get=request, config=None):
@@ -51,6 +38,6 @@ def resolve(theme, shape, get=request, config=None):
             if security.permitted(source.key, security.fingerprint(source), 'chat', False):
                 return source.key, image
             failure = 'quarantine'
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        except (OSError, ValueError, SyntaxError):
             failure = 'invalid_image'
     return failure, None

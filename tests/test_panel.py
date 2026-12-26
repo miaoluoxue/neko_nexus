@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from test_wallpaper import app, sample
+from test_wallpaper import isolated_decode, app, sample
 
 reg = app.core.registry
 manage = app.core.management
@@ -11,6 +11,9 @@ manage = app.core.management
 
 class Panel(unittest.TestCase):
     def setUp(self):
+        worker = patch.object(app.sandbox.channel, 'process', isolated_decode)
+        worker.start()
+        self.addCleanup(worker.stop)
         audit = TemporaryDirectory()
         self.addCleanup(audit.cleanup)
         gate = patch.object(app.core.security, 'DB', Path(audit.name) / 'test.db')

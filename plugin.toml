@@ -4,7 +4,7 @@ type = "plugin"
 name = "猫枢 · Neko Nexus"
 description = "管理多平台 API，按授权为猫娘提供文本、信息查询、链接和图片分享能力。"
 keywords = ["API", "查询", "解析", "壁纸", "二次元图片", "萌系插画"]
-version = "0.8.0"
+version = "0.9.0"
 entry = "plugin.plugins.neko_nexus:NekoNexusPlugin"
 
 [plugin.author]
@@ -18,7 +18,7 @@ enabled = true
 auto_start = false
 
 [permissions.require."system.network:connect"]
-reason = "按需请求主人配置的公开 HTTPS 接口。"
+reason = "仅经主人指定的本机回环隧道请求已授权服务。"
 
 [permissions.require."system.fs:read"]
 reason = "读取猫枢本地开关配置。"

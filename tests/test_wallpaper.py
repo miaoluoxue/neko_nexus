@@ -16,6 +16,7 @@ spec = importlib.util.spec_from_file_location('test_nexus', ROOT / '__init__.py'
 app = importlib.util.module_from_spec(spec)
 with patch.dict(sys.modules, {'plugin.sdk.plugin': sdk, 'test_nexus': app}):
     spec.loader.exec_module(app)
+    from test_nexus.sandbox import decoder
 w = app.capabilities.wallpaper.service
 gallery = app.capabilities.wallpaper.gallery
 
@@ -26,8 +27,16 @@ def sample():
     return buf.getvalue()
 
 
+def isolated_decode(mode, raw, field=(), shape='any'):
+    result = decoder.decode(mode, raw, field, shape)
+    return result if mode in ('image','preview') else result.decode()
+
+
 class Sources(unittest.TestCase):
     def setUp(self):
+        worker = patch.object(app.sandbox.channel, 'process', isolated_decode)
+        worker.start()
+        self.addCleanup(worker.stop)
         from tempfile import TemporaryDirectory
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -73,7 +82,14 @@ class Sources(unittest.TestCase):
         get.assert_called_with('https://t.alcy.cc/img')
 
 
-class Delivery(unittest.IsolatedAsyncioTestCase):
+class SimulatedController(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        control = patch.object(app.sandbox.channel, 'session', return_value=('offline-test', 8888))
+        control.start()
+        self.addCleanup(control.stop)
+
+
+class Delivery(SimulatedController):
     async def test_receipts(self):
         plugin = app.NekoNexusPlugin()
         plugin.ctx = SimpleNamespace(_current_lanlan='小白')
@@ -151,8 +167,9 @@ class Followup(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.ask(again=True, _ctx=ctx))['status'], 'no_history')
 
 
-class Gallery(unittest.IsolatedAsyncioTestCase):
+class Gallery(SimulatedController):
     def setUp(self):
+        super().setUp()
         self.plugin = app.NekoNexusPlugin()
         self.plugin.push_message = Mock(return_value={'submitted': True})
 
