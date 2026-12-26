@@ -1,5 +1,5 @@
 import json
-from http.client import HTTPSConnection
+from .public_api import send
 from urllib.parse import urljoin, urlsplit
 
 LIMIT = 8 * 1024 * 1024
@@ -7,17 +7,8 @@ LIMIT = 8 * 1024 * 1024
 
 def request(url):
     parts = urlsplit(url)
-    conn = HTTPSConnection(parts.hostname, timeout=4)
-    try:
-        conn.request('GET', (parts.path or '/') + ('?' + parts.query if parts.query else ''))
-        response = conn.getresponse()
-        if response.status in {301, 302, 303, 307, 308}:
-            return response.getheader('Location') or '', b''
-        if response.status != 200:
-            raise ValueError('接口未返回资源')
-        return '', response.read(LIMIT + 1)
-    finally:
-        conn.close()
+    path = (parts.path or '/') + ('?' + parts.query if parts.query else '')
+    return send(parts.hostname, path, 'GET', {}, LIMIT, redirects=True)
 
 
 def download(url, field, hosts, get=request):

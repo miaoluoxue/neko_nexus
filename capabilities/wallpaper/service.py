@@ -3,12 +3,19 @@ from io import BytesIO
 
 from PIL import Image, ImageOps
 
+from ...core import security
 from ...core.registry import SOURCES, allowed, available
 from ...adapters.transport import download, request
 
 
-def fetch(source, get=request):
-    return download(source.url, source.field, source.hosts, get)
+def fetch(source, get=request, scope='chat'):
+    digest = security.fingerprint(source)
+
+    def guarded(url):
+        security.require(source.key, digest, scope)
+        return get(url)
+
+    return download(source.url, source.field, source.hosts, guarded)
 
 
 def normalize(raw, shape):
@@ -33,11 +40,17 @@ def resolve(theme, shape, get=request, config=None):
             continue
         try:
             raw = fetch(source, get)
+        except PermissionError:
+            failure = 'quarantine'
+            continue
         except (OSError, HTTPException, ValueError, RecursionError):
             failure = 'fetch_failed'
             continue
         try:
-            return source.key, normalize(raw, source.shape)
+            image = normalize(raw, source.shape)
+            if security.permitted(source.key, security.fingerprint(source), 'chat', False):
+                return source.key, image
+            failure = 'quarantine'
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             failure = 'invalid_image'
     return failure, None

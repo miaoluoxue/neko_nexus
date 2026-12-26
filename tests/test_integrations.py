@@ -12,6 +12,11 @@ network = app.adapters.public_api
 
 class Integration(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        audit = TemporaryDirectory()
+        self.addCleanup(audit.cleanup)
+        gate = patch.object(app.core.security, 'DB', Path(audit.name) / 'test.db')
+        gate.start()
+        self.addCleanup(gate.stop)
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
@@ -25,7 +30,11 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         self.save('source', 'place', value=True)
 
     def save(self, action, key, **kwargs):
-        manager.update(manager.snapshot()['revision'], dict(action=action, id=key, **kwargs))
+        result = manager.update(manager.snapshot()['revision'], dict(action=action, id=key, **kwargs))
+
+        if action == 'service_add':
+            digest = next(r['digest'] for r in result['rows'] if r['id'] == key)
+            app.core.security.decide(key, digest, 'chat')
 
     async def test_permissions(self):
         with patch.object(network, 'send', return_value=b'{"data":[{"title":"ok"}]}') as send:

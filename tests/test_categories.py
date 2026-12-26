@@ -11,6 +11,11 @@ manager = app.core.management
 
 class Categories(unittest.TestCase):
     def setUp(self):
+        audit = TemporaryDirectory()
+        self.addCleanup(audit.cleanup)
+        gate = patch.object(app.core.security, 'DB', Path(audit.name) / 'test.db')
+        gate.start()
+        self.addCleanup(gate.stop)
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)

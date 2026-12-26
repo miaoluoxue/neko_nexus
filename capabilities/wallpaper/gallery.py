@@ -1,8 +1,13 @@
 import asyncio
 
 from ...adapters.chat import deliver
-from ...core.registry import allowed
+from ...core.registry import available
+from ...core import security
 from .service import resolve
+
+
+def allowed():
+    return {s.key for s in available() if security.permitted(s.key, security.fingerprint(s), 'chat', False)}
 
 
 async def share_batch(push, theme, shape, target, count):

@@ -1,9 +1,10 @@
 const $=id=>document.getElementById(id);
-const pages=['能力目录','服务平台','适配实验室','聊天授权','调用记录','分类管理'];
-const tips=['按用途归类，点击接口旁的分类可移动。启用后可测试，单独授权后猫娘才能使用。','绑定 HTTPS 域名。暂停服务平台不会改变单个接口的开关。','粘贴脱敏样本，选择要交给猫娘的内容。分析只在本页进行。','允许猫娘在对话中调用指定接口。停用接口后授权仍保留。','仅保留本次运行最近 80 次通用接口调用，不记录原文和响应。','分类与服务平台相互独立。停用分类不会重置单个接口的开关。'];
+const pages=['能力目录','服务平台','适配实验室','聊天授权','调用记录','分类管理','安全审查'];
+const tips=['按用途归类，点击接口旁的分类可移动。本机审查后才可测试或授权聊天。','绑定 HTTPS 域名。暂停服务平台不会改变单个接口的开关。','粘贴脱敏样本，选择要交给猫娘的内容。分析只在本页进行。','允许猫娘在对话中调用指定接口。停用接口后授权仍保留。','仅保留本次运行最近 80 次通用接口调用，不记录原文和响应。','分类与服务平台相互独立。停用分类不会重置单个接口的开关。','未审查的接口禁止联网，包括测试。许可只在本机签发，不代表服务安全。'];
 const labels={text:'文本',json:'结构化数据',image:'图片',video:'视频链接',link:'链接解析'};
 const paths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1','M8 3h8m-6 0v7L4 20h16l-6-10V3M8 14h8','M3 4h18v13H10l-6 4v-4H3zM8 10l3 3 5-6','M3 12a9 9 0 1 0 3-6L3 9m0-5v5h5m4-2v6l4 2'];
 paths.push('M3 4h7l3 3h8v13H3zM3 10h18');
+paths.push('M12 2L3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6');
 const figures={image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h1',text:'M4 6h16M4 12h16M4 18h9',json:'M9 3H6v7l-3 2 3 2v7h3M15 3h3v7l3 2-3 2v7h-3',video:'M3 5h18v14H3zM10 9l5 3-5 3z',link:'M9 15l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3'};
 let state,tab=0,category='',busy=false;
 const node=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
@@ -22,7 +23,7 @@ async function sync(change){
 function openForm(title,html,submit){$('form').noValidate=false;$('form').oninput=null;$('heading').textContent=title;$('err').textContent='';$('form').innerHTML=html;$('form').onsubmit=e=>{e.preventDefault();try{submit()}catch(e){$('err').textContent=e.message}};if(!$('dialog').open)$('dialog').showModal()}
 function platform(){openForm('添加服务平台',`<label>平台编号<input id="pid" required pattern="[a-z][a-z0-9_]*" placeholder="例如 my_service"></label><label>公网域名<input id="domain" required placeholder="api.example.com"></label><small>只填可信 HTTPS 域名，不含路径、端口或密钥。</small><button class="primary">保存平台</button>`,()=>sync({action:'platform_add',id:$('pid').value.trim(),host:$('domain').value.trim()}))}
 const title=r=>r.name||((r.theme==='anime'?'二次元':'萌系')+(r.shape==='portrait'?'竖屏':'横屏')+'壁纸');
-function sourceStatus(r){return !state.enabled||!r.enabled||state.blockedCategories.includes(r.category)||state.disabled.includes(r.provider)?'已停用':r.chat?'可调用':'仅测试'}
+function sourceStatus(r){if(r.permit==='blocked')return '隔离中';return !state.enabled||!r.enabled||state.blockedCategories.includes(r.category)||state.disabled.includes(r.provider)?'已停用':r.chat&&r.permit==='chat'?'可调用':'仅测试'}
 function editWallpaper(row={},copy=false){
  const legacy=!!row.theme,existing=!!row.id&&!copy,locked=existing&&row.builtin;
  openForm(locked?'内置来源详情':existing?'编辑接口':legacy?'复制壁纸来源':'接入 API',`<fieldset id="inputs"><legend>能力定义</legend>
@@ -63,6 +64,7 @@ function lab(){const box=node('div','pad');$('page').append(box);box.innerHTML=`
 function render(){if(!state)return;const root=$('page');root.replaceChildren();$('title').textContent=pages[tab];$('sub').textContent=tips[tab];$('nav').replaceChildren();
  pages.forEach((p,i)=>{const b=button(p,()=>{tab=i;category='';$('search').value='';$('scope').value='';$('kindFilter').value='';render()},tab===i?'current':'');b.prepend(icon(paths[i]));$('nav').append(b)});
  $('add').hidden=tab>1;$('add').textContent=tab===1?'＋ 添加平台':'＋ 接入 API';$('add').onclick=tab===1?platform:()=>edit();$('filter').hidden=$('tabs').hidden=![0,3].includes(tab);
+ if(tab===6)return securityPage(root);
  if(tab===5){$('add').hidden=false;$('add').textContent='＋ 新建分类';$('add').onclick=()=>categoryForm();return categoryPage(root)}
  if(tab===2)return lab();
  if(tab===1){for(const [id,host] of Object.entries(state.platforms)){const e=node('article'),info=node('div','grow');info.append(node('strong','',id),node('small','',host));e.append(icon(paths[1]),info,`${state.rows.filter(r=>r.provider===id).length} 个接口`);e.append(id===state.defaultPlatform?node('span','badge','默认平台'):button('设为默认',()=>sync({action:'default_platform',id})));if(!state.fixed.includes(id))e.append(button('移除',()=>{if(confirm('移除此平台？'))sync({action:'platform_delete',id})}));e.append(toggle(!state.disabled.includes(id),id,'provider',id));root.append(e)}return}
@@ -71,7 +73,7 @@ function render(){if(!state)return;const root=$('page');root.replaceChildren();$
  for(const r of state.rows){const kind=r.kind||'image',label=title(r),st=sourceStatus(r);if(category&&r.category!==category||$('kindFilter').value&&$('kindFilter').value!==kind||$('scope').value&&st!==$('scope').value||![label,state.categories[r.category],r.provider,r.id,r.capability,r.host].join(' ').toLowerCase().includes($('search').value.toLowerCase().trim()))continue;
  const e=node('article'),g=node('div','glyph '+kind),details=node('div','grow'),buttons=node('div','actions');g.append(icon(figures[kind]));details.append(node('strong','',label),node('small','',r.provider+' / '+(r.capability||r.id)+' · '+(r.builtin?'内置':'自定义')));
  const type=node('div','kind',labels[kind]);type.append(node('small','',r.method||'GET'));e.append(g,details,button(state.categories[r.category]||'未分类',()=>chooseCategory(r.id),'catChip'),type,node('span','tag '+(st==='可调用'?'yes':''),st));
- if(tab===3)buttons.append('允许猫娘使用',toggle(r.chat,label+' 授权','chat',r.id));else{const t=button('测试',()=>test(r));t.disabled=st==='已停用';buttons.append(t,button(r.builtin?'详情':'编辑',()=>edit(r)),toggle(r.enabled,label,'source',r.id))}e.append(buttons);root.append(e)}
+ if(tab===3)buttons.append('允许猫娘使用',toggle(r.chat,label+' 授权','chat',r.id));else{const t=st==='隔离中'?button('审查',()=>reviewSource(r)):button('测试',()=>test(r));t.disabled=st==='已停用';buttons.append(t,button(r.builtin?'详情':'编辑',()=>edit(r)),toggle(r.enabled,label,'source',r.id))}e.append(buttons);root.append(e)}
  if(!root.childNodes.length)root.append(node('div','pad','未找到对应接口。可以切换分类或接入新的 API。'));
 }
 for(const [k,v] of Object.entries(labels))$('kindFilter').add(new Option(v,k));

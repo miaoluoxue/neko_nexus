@@ -6,6 +6,7 @@ from ..capabilities.wallpaper.gallery import share_batch
 
 
 MESSAGES = {
+    'quarantine': '图源尚未获得本机聊天许可，请主人检查安全审查。',
     'invalid_count': '每次可分享一至四张壁纸。',
     'no_history': '当前没有可沿用的选图条件，请询问想要哪类壁纸。',
     'unavailable': '没有符合要求的已启用图源，请勿自行更改主题或方向。',

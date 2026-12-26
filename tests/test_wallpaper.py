@@ -27,6 +27,16 @@ def sample():
 
 
 class Sources(unittest.TestCase):
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        gate = patch.object(app.core.security, 'DB', Path(tmp.name) / 'audit.db')
+        gate.start()
+        self.addCleanup(gate.stop)
+        for source in w.SOURCES:
+            app.core.security.decide(source.key, app.core.security.fingerprint(source), 'chat')
+
     def test_off(self):
         for data in ('{', '{"enabled":false}', '{"enabled":true,"sources":[]}'):
             config = Mock()
@@ -57,6 +67,7 @@ class Sources(unittest.TestCase):
 
     def test_json(self):
         source = app.core.registry.Source('test', 'anime', 'portrait', w.SOURCES[1].url, ('data', 'url'), ('t.alcy.cc',))
+        app.core.security.decide(source.key, app.core.security.fingerprint(source), 'chat')
         get = Mock(side_effect=[('', b'{"data":{"url":"/img"}}'), ('', sample())])
         self.assertEqual(w.fetch(source, get), sample())
         get.assert_called_with('https://t.alcy.cc/img')
