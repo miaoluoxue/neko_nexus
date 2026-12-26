@@ -1,0 +1,7 @@
+{
+  "nekoPlugin.repoRoot": "${workspaceFolder}/../../neko源码/N.E.K.O",
+  "python.analysis.extraPaths": ["${workspaceFolder}/../../neko源码/N.E.K.O"],
+  "python.testing.pytestEnabled": false,
+  "python.testing.unittestEnabled": true,
+  "python.testing.unittestArgs": ["discover", "-s", "tests"]
+}

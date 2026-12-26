@@ -2,7 +2,7 @@ import logging
 import asyncio
 import base64
 
-from ..core import management, registry, integrations
+from ..core import preferences, management, registry, integrations
 from .services import invoke
 from ..sandbox import channel
 from ..capabilities.wallpaper.service import fetch, normalize
@@ -20,6 +20,8 @@ async def dispatch(revision, change):
     try:
         if not change:
             return management.snapshot()
+        if change.get('action') == 'preferences':
+            return preferences.save(change['value'])
         if change.get('action') == 'test':
             channel.session()
             if any(r['id'] == change['id'] for r in integrations.active(registry.settings(), False)):

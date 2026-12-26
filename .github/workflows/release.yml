@@ -1,0 +1,19 @@
+name: Release N.E.K.O Plugin
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    uses: Project-N-E-K-O/N.E.K.O/.github/workflows/plugin-market-release.yml@main
+    with:
+      plugin-id: neko_nexus
+      neko-repository: Project-N-E-K-O/N.E.K.O
+      neko-ref: main

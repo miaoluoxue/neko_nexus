@@ -2,7 +2,7 @@ from http.client import HTTPException
 from ...sandbox import channel
 
 from ...core import security
-from ...core.registry import SOURCES, allowed, available
+from ...core.registry import SOURCES as SOURCES, allowed, available
 from ...adapters.chat import remaining
 from ...adapters.transport import download, request
 

@@ -16,7 +16,7 @@ async function sync(change){
  if(busy)return;busy=true;document.body.ariaBusy='true';$('master').disabled=true;$('err').textContent='';note('正在处理…');
  try{const result=await run(change);if(result.error)throw Error(result.error);
  if(change?.action==='test'){note();const el=$('output');if(!el)return;el.replaceChildren();if(result.image){const img=node('img');img.src='data:image/jpeg;base64,'+result.image;el.append(img)}else el.textContent=result.output;return}
- state=result;if(!state.categories[category])category='';if(change?.row){category='';$('search').value='';$('scope').value='';$('kindFilter').value=''}$('dialog').close();$('master').checked=state.enabled;$('add').disabled=false;note(state.enabled?'':'总开关已关闭。下级开关已保留，测试和聊天均暂停。');render();
+ const firstLoad=!state;state=result;if(firstLoad)restoreUI(state.preferences||{});if(!state.categories[category])category='';if(change?.row){category='';$('search').value='';$('scope').value='';$('kindFilter').value=''}$('dialog').close();$('master').checked=state.enabled;$('add').disabled=false;note(state.enabled?'':'总开关已关闭。下级开关已保留，测试和聊天均暂停。');render();
  }catch(e){if($('dialog').open){$('err').textContent=e.message;note()}else note(e.message+' 请在 N.E.K.O 中确认插件已启动并刷新。')}
  finally{busy=false;document.body.ariaBusy='false';$('master').disabled=!state}
 }
@@ -61,7 +61,7 @@ function lab(){const box=node('div','pad');$('page').append(box);box.innerHTML=`
  walk(data,[]);$('pick').firstChild?.click()}
  $('route').readOnly=true;$('sample').oninput=analyze;analyze();$('adopt').onclick=()=>edit({field:$('route').value,kind:/\.mp4\b/.test($('read').textContent)?'video':/^https:/.test($('read').textContent)?'link':'text'});
 }
-function render(){if(!state)return;const root=$('page');root.replaceChildren();$('title').textContent=pages[tab];$('sub').textContent=tips[tab];$('nav').replaceChildren();
+function render(){if(!state)return;persistUI();const root=$('page');root.replaceChildren();$('title').textContent=pages[tab];$('sub').textContent=tips[tab];$('nav').replaceChildren();
  $('work').dataset.page=tab;
  $('columns').hidden=![0,3].includes(tab);
  $('columns').replaceChildren(...['接口 / 平台','分类','返回类型','权限',tab===3?'聊天授权':'操作'].map(x=>node('span','',x)));
@@ -105,6 +105,23 @@ function theme(dark){
  $('appearance').replaceChildren(icon(dark?'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0':'M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z'));
  $('appearance').title=dark?'切换浅色':'切换深色';
 }
-theme(window.matchMedia?.('(prefers-color-scheme: dark)').matches||false);
-$('appearance').onclick=()=>theme(document.documentElement.dataset.theme!=='dark');
+let themeChoice='system';
+const prefersDark=()=>window.matchMedia?.('(prefers-color-scheme: dark)').matches||false;
+const storeUI=preferenceWriter(value=>run({action:'preferences',value}),()=>note('界面偏好未写入，请检查目录权限。'));
+function persistUI(initial=false){
+ if(!state||window.demoMode)return;
+ return storeUI({skin:document.documentElement.dataset.skin,theme:themeChoice,tab,category,kind:$('kindFilter').value,scope:$('scope').value},initial);
+}
+function restoreUI(p){
+ tab=pages[p.tab]?p.tab:0;
+ category=Object.hasOwn(state.categories,p.category)?p.category:'';
+ $('scope').value=p.scope||'';$('kindFilter').value=p.kind||'';
+ if(p.skin)useSkin(p.skin);
+ themeChoice=p.theme||'system';
+ theme(themeChoice==='dark'||(themeChoice==='system'&&prefersDark()));
+ persistUI(true);
+}
+theme(prefersDark());
+$('appearance').onclick=()=>{themeChoice=document.documentElement.dataset.theme==='dark'?'light':'dark';theme(themeChoice==='dark');persistUI()};
+if($('skin'))$('skin').onchange=()=>{useSkin($('skin').value);persistUI()};
 sync();

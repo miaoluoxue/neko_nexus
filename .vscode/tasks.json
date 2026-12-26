@@ -1,0 +1,9 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {"label":"猫枢：离线回归","type":"process","command":"python","args":["-m","unittest","discover","-s","tests"],"group":"test","problemMatcher":[]},
+    {"label":"猫枢：检查资源包","type":"process","command":"python","args":["tools/check_registry.py","--check"],"problemMatcher":[]},
+    {"label":"猫枢：宿主冒烟","type":"process","command":"uv","args":["run","python","-I","-B","${workspaceFolder}/tools/smoke_sdk.py","."],"options":{"cwd":"${workspaceFolder}/../../neko源码/N.E.K.O"},"problemMatcher":[]},
+    {"label":"猫枢：构建插件","type":"process","command":"uv","args":["run","neko-plugin","build","${workspaceFolder}"],"options":{"cwd":"${workspaceFolder}/../../neko源码/N.E.K.O"},"group":"build","problemMatcher":[]}
+  ]
+}

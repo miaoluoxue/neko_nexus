@@ -1,4 +1,3 @@
-import json
 import importlib.util
 import sys
 import unittest
@@ -43,7 +42,7 @@ class Sources(unittest.TestCase):
         gate = patch.object(app.core.security, 'DB', Path(tmp.name) / 'audit.db')
         gate.start()
         self.addCleanup(gate.stop)
-        for source in w.SOURCES:
+        for source in app.core.registry.SOURCES:
             app.core.security.decide(source.key, app.core.security.fingerprint(source), 'chat')
 
     def test_off(self):
@@ -67,15 +66,15 @@ class Sources(unittest.TestCase):
     def test_redirect(self):
         get = Mock(return_value=('https://invalid.example/a', b''))
         with self.assertRaises(ValueError):
-            w.fetch(w.SOURCES[0], get)
+            w.fetch(app.core.registry.SOURCES[0], get)
         self.assertEqual(get.call_count, 1)
 
     def test_budget(self):
         with self.assertRaises(ValueError):
-            w.fetch(w.SOURCES[0], lambda url: ('', b'x' * (app.adapters.transport.LIMIT + 1)))
+            w.fetch(app.core.registry.SOURCES[0], lambda url: ('', b'x' * (app.adapters.transport.LIMIT + 1)))
 
     def test_json(self):
-        source = app.core.registry.Source('test', 'anime', 'portrait', w.SOURCES[1].url, ('data', 'url'), ('t.alcy.cc',))
+        source = app.core.registry.Source('test', 'anime', 'portrait', app.core.registry.SOURCES[1].url, ('data', 'url'), ('t.alcy.cc',))
         app.core.security.decide(source.key, app.core.security.fingerprint(source), 'chat')
         get = Mock(side_effect=[('', b'{"data":{"url":"/img"}}'), ('', sample())])
         self.assertEqual(w.fetch(source, get), sample())

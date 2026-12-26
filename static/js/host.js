@@ -13,6 +13,6 @@ async function run(change){
   const {items=[]}=await exp.json();const part=items.find(v=>v.label==='trigger_response')||items.find(v=>v.json);if(!part)continue;
   const response=part.json.plugin_response||part.json;let data=response.data||response;
   while(data&&Object.keys(data).length===1&&data.value!==undefined)data=data.value;
-  if(data.error)throw Error(String(data.error));if(!data.rows&&!data.image&&!('output' in data))throw Error('没有可用的管理结果。');return data;
+  if(data.error)throw Error(String(data.error));if(!data.saved&&!data.rows&&!data.image&&!('output' in data))throw Error('没有可用的管理结果。');return data;
  }throw Error('宿主回复超时，请刷新核对。');
 }

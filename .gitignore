@@ -7,3 +7,17 @@ data/cache/
 data/user/
 data/logs/
 dist/
+!.vscode/settings.json
+.pytest_cache/
+.ruff_cache/
+.venv/
+.coverage*
+coverage.json
+htmlcov/
+*.egg-info/
+build/
+*.neko-plugin
+*.neko-bundle
+data/config/nexus/ui.json
+data/config/nexus/*.tmp
+pytest-cache-files-*/
