@@ -1,8 +1,9 @@
+from .services import invoke
 import json
 
 from .panel import dispatch
-from ..core import companion
-from plugin.sdk.plugin import NekoPluginBase, Ok, neko_plugin, plugin_entry
+from ..core import companion, discovery
+from plugin.sdk.plugin import NekoPluginBase, Ok, neko_plugin, plugin_entry, llm_tool
 
 from ..core.conversation import Conversation, identity
 from ..capabilities.wallpaper.gallery import share_batch
@@ -76,13 +77,11 @@ class NekoNexusPlugin(NekoPluginBase):
         return Ok(await dispatch(revision, change))
 
     @plugin_entry(id='find_capability', name='查找猫枢能力', description='当事实能帮主人做决定时，用短语找已授权能力，如带伞、穿衣、冷知识。仅倾诉或已有可用结果时不查。发现后用 invoke_capability，沿用本轮已知条件。',
-                  input_schema={'type': 'object', 'properties': {'keyword': {'type': 'string'}}},
+                  input_schema={'type': 'object', 'properties': {'keyword': {'type': 'string'}, 'page': {'type':'integer','minimum':1}}},
                   llm_result_fields=['summary'])
-    async def find_capability(self, keyword='', **kwargs):
-        from .services import discover
-        if companion.scene_for(keyword) == 'listen':
-            return Ok({'summary': companion.LISTEN})
-        return Ok({'summary': json.dumps(discover(keyword), ensure_ascii=False)})
+    async def find_capability(self, keyword='', page=1, **kwargs):
+        result = discovery.page(keyword, page)
+        return Ok({'summary': json.dumps(result, ensure_ascii=False)})
 
     @plugin_entry(id='invoke_capability', name='使用猫枢能力', timeout=16,
                   description='用发现的能力编号与 scene 回答实际问题。例：明早骑车带伞吗，已知上海时只传上海和 rain。缺城市先问，倾诉不查。依据结果用自己的人格接话，不照读数据，不传原话或隐私。',
@@ -91,7 +90,6 @@ class NekoNexusPlugin(NekoPluginBase):
                                 'value': {'type': 'string', 'maxLength': 80, 'description':'只传已明确的最小查询值，不传原因或对话'}}, 'required': ['capability']},
                   llm_result_fields=['summary'])
     async def invoke_capability(self, capability='', value='', scene='general', **kwargs):
-        from .services import invoke
         scope, call = identity(getattr(self, 'ctx', None), kwargs.get('_ctx'))
         if not hasattr(self, '_services'):
             self._services = Conversation()
@@ -99,3 +97,39 @@ class NekoNexusPlugin(NekoPluginBase):
             return await invoke(capability, value, self.push_message, scope[0] or None, scene=scene)
         result = await self._services.once(scope, call, perform)
         return Ok(result if isinstance(result, dict) else {'summary': '执行未确认，请勿重复请求。'})
+
+    @llm_tool(
+        name='neko_nexus', reply_tail=True, timeout=20,
+        description=(
+            '主人的自定义生活能力与分享服务。询问现在能做什么、加了哪些功能时用 list。'
+            '当主人提出具体查询、提到自定义说法或你不确定有没有对应服务时，用 find 加短语，如带伞、借书。'
+            '目录随配置变化，未列出时不要编造。多项不明确时先问；知道编号后用 use，缺参数先看上下文。'
+            '不要转发聊天原文、详细地址或隐私。只想倾诉时不查，已有结果时不要重复调用。用自己的口吻接话。'),
+        parameters={'type':'object', 'properties': {
+            'action': {'type':'string', 'enum':['list','find','use']},
+            'keyword': {'type':'string', 'maxLength':80, 'description':'仅用于本地匹配的意图短语'},
+            'page': {'type':'integer', 'minimum':1},
+            'capability': {'type':'string', 'description':'仅填目录中明确匹配的能力编号'},
+            'value': {'type':'string', 'maxLength':80, 'description':'所需的最小查询值，不要填整句'},
+            'scene': {'type':'string', 'enum':['general','listen', *companion.SCENES]},
+            'theme': {'type':'string', 'enum':['anime','moe']},
+            'shape': {'type':'string', 'enum':['any','portrait','landscape']},
+            'count': {'type':'integer', 'minimum':1, 'maximum':4},
+            'again': {'type':'boolean'},
+        }, 'required':['action'], 'additionalProperties':False},
+    )
+    async def tool_nexus(self, action, keyword='', page=1, capability='', value='', scene='general',
+                         theme=None, shape=None, count=1, again=False, _ctx=None):
+        if scene == 'listen' or companion.scene_for(keyword) == 'listen':
+            return {'summary': companion.LISTEN}
+        if action in ('list', 'find'):
+            return discovery.page(keyword if action == 'find' else '', page)
+        if action != 'use' or not capability:
+            return {'summary': '请先用 find 查找能力编号，不执行管理操作。'}
+        if capability not in discovery.lookup(''):
+            return {'summary': companion.UNAVAILABLE}
+        if capability == discovery.WALL:
+            result = await self.share_wallpaper(theme=theme, shape=shape, count=count, again=again, _ctx=_ctx)
+        else:
+            result = await self.invoke_capability(capability=capability, value=value, scene=scene, _ctx=_ctx)
+        return result.value

@@ -28,8 +28,14 @@ def platforms(data):
 def validate(row, hosts):
     fields = {'id', 'name', 'provider', 'capability', 'description', 'path', 'kind', 'method',
               'input', 'field', 'query', 'priority'}
-    if not isinstance(row, dict) or set(row) != fields:
+    if not isinstance(row, dict) or set(row) - {'aliases', 'hint'} != fields:
         raise ValueError('接口定义不完整')
+    aliases, hint = row.get('aliases', []), row.get('hint', '')
+    if not isinstance(aliases, list) or len(aliases) > 10 or not all(
+            isinstance(a, str) and a.strip() and len(a) <= 32 and a.isprintable() for a in aliases):
+        raise ValueError('最多填写十个常用说法，每个不超过 32 字')
+    if not isinstance(hint, str) or len(hint) > 80 or (hint and not hint.isprintable()):
+        raise ValueError('输入说明请用 80 字以内的单行文本')
     for k in fields - {'priority', 'query'}:
         if not isinstance(row[k], str) or len(row[k]) > 180:
             raise ValueError('字符串字段过长或无效')

@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-sdk = SimpleNamespace(NekoPluginBase=object, Ok=lambda value: value, neko_plugin=lambda cls: cls,
+sdk = SimpleNamespace(llm_tool=lambda **_: lambda fn: fn, NekoPluginBase=object, Ok=lambda value: type('Result', (dict,), {'value':value})(value), neko_plugin=lambda cls: cls,
                       plugin_entry=lambda **_: lambda fn: fn)
 spec = importlib.util.spec_from_file_location('test_nexus', ROOT / '__init__.py')
 app = importlib.util.module_from_spec(spec)

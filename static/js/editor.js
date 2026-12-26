@@ -61,6 +61,9 @@ function edit(row={},copy=false){
   <div><div class="caption">交付给猫娘的内容</div><div class="choices" id="types"></div></div>
   <label>JSON 字段路径<input id="field" placeholder="如 data.items.0.title；直返时留空"></label><small id="delivery"></small>
   <label>什么时候使用<input id="description" maxlength="180" placeholder="告诉猫娘适用场景、需要什么输入"></label>
+  <label>主人平时怎么说<input id="aliases" placeholder="借书、找本书、查馆藏"></label>
+  <small>用顿号或逗号分开，最多十个。仅供本地匹配，不会把这句话发给接口。</small>
+  <label>需要主人提供什么<input id="hint" maxlength="80" placeholder="只需要书名，不要借阅证号"></label>
   <details id="advanced"><summary>高级设置 · 备用源与优先级</summary><div class="grid"><label>接口编号<input id="id" pattern="[a-z][a-z0-9_]*" maxlength="64" required></label><label>优先级<input type="number" min="0" max="100" id="priority" required></label></div><label>能力编号<input id="capability" list="capabilities" pattern="[a-z][a-z0-9_]*" maxlength="64" required></label><datalist id="capabilities"></datalist><small>使用相同能力编号可组成备用源。编号只用小写字母、数字与下划线。</small></details>
   <div id="summary"></div><small>保存后先测试，再授权猫娘使用。修改现有规则将暂停该接口。</small>
  </fieldset></div>
@@ -77,6 +80,7 @@ function edit(row={},copy=false){
  choices('categories',{...state.categories,new:'＋ 自定义'},cat,id=>{cat=id;$('customName').hidden=id!=='new';if(id==='new')$('newCategory').focus()});
  function kindChanged(id){kind=id;$('delivery').textContent=({text:'纯文本由猫娘组织回复。',json:'留空时交付整个 JSON。',image:'直接返回图片，或从指定字段取同域图片。',video:'交付 HTTPS 视频链接，不在聊天内播放。',link:'从响应中提取 HTTPS 链接。'})[kind]}
  choices('types',labels,kind,kindChanged);kindChanged(kind);
+ $('aliases').value=(row.aliases||[]).join('、');$('hint').value=row.hint||'';
  $('apiName').value=(row.name||'')+(copy?' 副本':'');$('id').value=code;$('id').disabled=existing;
  $('capability').value=row.capability||code;$('priority').value=row.priority??50;
  for(const cap of new Set(state.rows.map(r=>r.capability).filter(Boolean)))$('capabilities').append(new Option(cap,cap));
@@ -135,6 +139,9 @@ function edit(row={},copy=false){
   const custom=read('provider')==='+';
   const r={id:read('id'),name:read('apiName'),kind,query:params(),priority:Number(read('priority')),provider:custom?read('platformKey'):read('provider')};
   for(const k of ['description','input','method','path','field','capability'])r[k]=read(k);
+  const aliases=[...new Set(read('aliases').split(/[、，,]/).map(x=>x.trim()).filter(Boolean))];
+  if(aliases.length)r.aliases=aliases;
+  if(r.input&&read('hint'))r.hint=read('hint');
   sync({action:existing?'service_edit':'service_add',id:r.id,row:r,category:cat==='new'?'':cat,newCategory:cat==='new'?read('newCategory'):'',newHost:custom?read('host'):'',remember:$('remember').checked});
  }
  $('back').onclick=()=>show(step-1);

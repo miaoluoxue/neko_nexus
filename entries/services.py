@@ -2,6 +2,7 @@ import asyncio
 import base64
 import time
 
+from ..core import discovery
 from ..core import integrations as api, registry as reg, security, companion
 from ..adapters.public_api import execute
 from ..sandbox import channel
@@ -10,15 +11,7 @@ from ..capabilities.wallpaper.service import normalize
 
 
 def discover(keyword):
-    found = {}
-    data = reg.settings()
-    for r in api.active(data):
-        if not security.permitted(r['id'], security.fingerprint(r, api.platforms(data)[r['provider']]), 'chat', False):
-            continue
-        guide = companion.describe(r, keyword)
-        if guide and r['kind'] not in ('link', 'video'):
-            found.setdefault(r['capability'], guide)
-    return dict(list(found.items())[:30])
+    return discovery.lookup(keyword)
 
 
 def adapt(row, host, value, test):
@@ -52,6 +45,7 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
             continue
         if not test and row['input'] and not value.strip():
             needed = '城市' if companion.is_weather(row) else '查询对象'
+            needed = row.get('hint') or needed
             return {'summary': f'尚未查询。先看上下文里是否明确了{needed}；若没有，顺着话题只问{needed}，不索取隐私。'}
         attempts += 1
         if row not in api.active(reg.settings(), not test):

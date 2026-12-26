@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -47,6 +48,10 @@ async def run(host, temp):
     check(metas['manage_sources'].metadata['agent_hidden'], '管理入口隐藏标记')
     ctx = SimpleNamespace(plugin_id=manifest['id'])
     instance = cls(ctx)
+    from plugin.sdk.plugin.llm_tool import collect_llm_tool_methods
+    native = dict((meta.name, fn) for meta, fn in collect_llm_tool_methods(instance))
+    check('neko_nexus' in native, '宿主原生工具可发现')
+    check((await native['neko_nexus'](action='list'))['total'] == 0, '原生目录不暴露隔离来源')
     state = (await instance.manage_sources()).value
     check(state['rows'] and all(r['permit'] == 'blocked' for r in state['rows']), '默认隔离')
     change = dict(action='global', value=False)
@@ -61,7 +66,7 @@ async def run(host, temp):
     check('rain' in metas['invoke_capability'].input_schema['properties']['scene']['enum'], '宿主可见出行情境')
     heard = await instance.invoke_capability(capability='lookup', scene='listen')
     check('倾诉' in heard.value['summary'], '倾诉分支不需要外部数据')
-    check((await instance.find_capability()).value['summary'] == '{}', '无授权不暴露服务')
+    check(json.loads((await instance.find_capability()).value['summary'])['total'] == 0, '无授权不暴露服务')
     check('没有可用来源' in (await instance.invoke_capability(capability='smoke')).value['summary'], '空能力拒绝调用')
     check((await instance.share_wallpaper()).value['status'] == 'offline', '控制器缺失时不发图')
     check((await instance.share_wallpaper(again=True)).value['status'] == 'no_history', '失败不写入会话')
