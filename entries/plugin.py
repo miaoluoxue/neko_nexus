@@ -2,7 +2,7 @@ from .services import invoke
 import json
 
 from .panel import dispatch
-from ..core import companion, discovery
+from ..core import companion, discovery, registry
 from plugin.sdk.plugin import NekoPluginBase, Ok, neko_plugin, plugin_entry, llm_tool
 
 from ..core.conversation import Conversation, identity
@@ -27,12 +27,12 @@ MESSAGES = {
 class NekoNexusPlugin(NekoPluginBase):
     @plugin_entry(
         id='share_wallpaper', name='分享壁纸', timeout=18,
-        description='在聊天中分享一至四张随机二次元或萌系壁纸。手机选 portrait，电脑选 landscape。再来一张或换方向时传 again=true，只传变化的条件。不是自拍，不能按角色搜图。',
+        description='在聊天中分享一至四张随机图片。原神 genshin、初音未来 miku、风景 scenery、头像 avatar、白底 white、七濑胡桃 kurumi、小狐狸 fox。手机选 portrait，电脑选 landscape。再来一张或换方向时传 again=true，只传变化的条件。不是自拍，不支持目录外角色。',
         input_schema={'type': 'object', 'properties': {
             'count': {'type': 'integer', 'minimum': 1, 'maximum': 4},
             'again': {'type': 'boolean'},
-            'theme': {'type': 'string', 'enum': ['anime', 'moe']},
-            'shape': {'type': 'string', 'enum': ['any', 'portrait', 'landscape']},
+            'theme': {'type': 'string', 'enum': list(registry.THEMES)},
+            'shape': {'type': 'string', 'enum': ['any', *registry.SHAPES]},
         }, 'additionalProperties': False}, llm_result_fields=['summary'],
     )
     async def share_wallpaper(self, theme=None, shape=None, again=False, count=1, **kwargs):
@@ -48,7 +48,8 @@ class NekoNexusPlugin(NekoPluginBase):
             if again and not prior:
                 return 'no_history'
             old_theme, old_shape = prior[1] if prior else ('anime', 'any')
-            choice = (old_theme if theme is None else theme, old_shape if shape is None else shape)
+            choice = (old_theme if theme is None else theme,
+                      (old_shape if theme in (None, old_theme) else 'any') if shape is None else shape)
             target = scope[0] or None
             if count == 1:
                 status = await self._share(*choice, target)
@@ -112,8 +113,8 @@ class NekoNexusPlugin(NekoPluginBase):
             'capability': {'type':'string', 'description':'仅填目录中明确匹配的能力编号'},
             'value': {'type':'string', 'maxLength':80, 'description':'所需的最小查询值，不要填整句'},
             'scene': {'type':'string', 'enum':['general','listen', *companion.SCENES]},
-            'theme': {'type':'string', 'enum':['anime','moe']},
-            'shape': {'type':'string', 'enum':['any','portrait','landscape']},
+            'theme': {'type':'string', 'enum':list(registry.THEMES)},
+            'shape': {'type':'string', 'enum':['any', *registry.SHAPES]},
             'count': {'type':'integer', 'minimum':1, 'maximum':4},
             'again': {'type':'boolean'},
         }, 'required':['action'], 'additionalProperties':False},

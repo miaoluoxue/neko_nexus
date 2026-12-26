@@ -20,7 +20,7 @@ def snapshot():
     rows = []
     for s in reg.catalog(data):
         url = urlsplit(s.url)
-        rows.append(dict(digest=security.fingerprint(s), hosts=list(s.hosts), id=s.key, provider=s.provider, host=url.hostname, theme=s.theme, shape=s.shape,
+        rows.append(dict(name=reg.THEMES[s.theme] + ' · ' + reg.SHAPES[s.shape], digest=security.fingerprint(s), hosts=list(s.hosts), id=s.key, provider=s.provider, host=url.hostname, theme=s.theme, shape=s.shape,
                          path=url.path, query=dict(parse_qsl(url.query, keep_blank_values=True)),
                          field=list(s.field), builtin=s in reg.SOURCES, enabled=s.key in data['sources']))
     for r in data.get('services', []):
@@ -34,7 +34,7 @@ def snapshot():
         controller = True
     except ConnectionError:
         controller = False
-    return dict(controller=controller, policyReady=traffic.revision() != 'offline', audit=audit, categories=cat.names(data), presets=list(cat.PRESETS['names']),
+    return dict(imageOptions=reg.OPTIONS, controller=controller, policyReady=traffic.revision() != 'offline', audit=audit, categories=cat.names(data), presets=list(cat.PRESETS['names']),
                 defaultCategory=data.get('default_category', 'other'), defaultPlatform=data.get('default_platform', ''),
                 blockedCategories=data.get('disabled_categories', []), platforms=api.platforms(data), fixed=list({s.provider for s in reg.SOURCES}), events=api.events(),
                 revision=revision, rows=rows, enabled=data['enabled'], disabled=data.get('disabled_providers', []))

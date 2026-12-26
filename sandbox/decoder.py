@@ -27,6 +27,8 @@ def decode(mode, raw, field=(), shape='any'):
             if image.width * image.height > 16000000 or getattr(image, 'is_animated', False):
                 raise ValueError('图片尺寸或帧数不支持')
             view = ImageOps.exif_transpose(image)
+            if shape == 'square' and view.width != view.height:
+                raise ValueError('不是方图')
             if shape == 'portrait' and view.width >= view.height:
                 raise ValueError('不是竖图')
             if shape == 'landscape' and view.width <= view.height:

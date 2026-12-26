@@ -32,7 +32,15 @@ function splitAddress(raw){
  return {host:u.hostname,path:u.pathname,query};
 }
 function edit(row={},copy=false){
- if(row.theme)return editWallpaper(row,copy);
+ if(row.theme){
+  editWallpaper(row,copy);
+  if(state.imageOptions){
+   for(const k of ['theme','shape']){
+    $(k).replaceChildren(...Object.entries(state.imageOptions[k+'s']).map(([id,name])=>new Option(name,id,false,id===row[k])));
+   }
+  }
+  return;
+ }
  const existing=!!row.id&&!copy;
  const read=k=>$(k).value.trim();
  const uid=()=>Math.random().toString(36).slice(2,10);

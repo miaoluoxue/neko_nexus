@@ -1,9 +1,111 @@
 {
   "provider": "alcy",
-  "hosts": ["t.alcy.cc", "img.alcy.cc"],
+  "hosts": [
+    "t.alcy.cc",
+    "img.alcy.cc"
+  ],
   "sources": [
-    {"id":"alcy_pc", "theme":"anime", "shape":"landscape", "path":"/pc"},
-    {"id":"alcy_mp", "theme":"anime", "shape":"portrait", "path":"/mp"},
-    {"id":"alcy_moe", "theme":"moe", "shape":"landscape", "path":"/moe"}
+    {
+      "id": "alcy_pc",
+      "theme": "anime",
+      "shape": "landscape",
+      "path": "/pc"
+    },
+    {
+      "id": "alcy_mp",
+      "theme": "anime",
+      "shape": "portrait",
+      "path": "/mp"
+    },
+    {
+      "id": "alcy_moe",
+      "theme": "moe",
+      "shape": "landscape",
+      "path": "/moe"
+    },
+    {
+      "id": "alcy_moemp",
+      "theme": "moe",
+      "shape": "portrait",
+      "path": "/moemp"
+    },
+    {
+      "id": "alcy_ys",
+      "theme": "genshin",
+      "shape": "landscape",
+      "path": "/ys"
+    },
+    {
+      "id": "alcy_ysmp",
+      "theme": "genshin",
+      "shape": "portrait",
+      "path": "/ysmp"
+    },
+    {
+      "id": "alcy_fj",
+      "theme": "scenery",
+      "shape": "landscape",
+      "path": "/fj"
+    },
+    {
+      "id": "alcy_miku",
+      "theme": "miku",
+      "shape": "landscape",
+      "path": "/miku"
+    },
+    {
+      "id": "alcy_mikump",
+      "theme": "miku",
+      "shape": "portrait",
+      "path": "/mikump"
+    },
+    {
+      "id": "alcy_bd",
+      "theme": "white",
+      "shape": "landscape",
+      "path": "/bd"
+    },
+    {
+      "id": "alcy_tx",
+      "theme": "avatar",
+      "shape": "square",
+      "path": "/tx"
+    },
+    {
+      "id": "alcy_lai",
+      "theme": "kurumi",
+      "shape": "free",
+      "path": "/lai"
+    },
+    {
+      "id": "alcy_xhl",
+      "theme": "fox",
+      "shape": "free",
+      "path": "/xhl"
+    },
+    {
+      "id": "alcy_ycy",
+      "theme": "anime",
+      "shape": "auto",
+      "path": "/ycy"
+    },
+    {
+      "id": "alcy_moez",
+      "theme": "moe",
+      "shape": "auto",
+      "path": "/moez"
+    },
+    {
+      "id": "alcy_ysz",
+      "theme": "genshin",
+      "shape": "auto",
+      "path": "/ysz"
+    },
+    {
+      "id": "alcy_mikuz",
+      "theme": "miku",
+      "shape": "auto",
+      "path": "/mikuz"
+    }
   ]
 }

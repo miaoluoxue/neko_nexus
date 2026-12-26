@@ -1,0 +1,20 @@
+{
+  "themes": {
+    "anime": "二次元",
+    "moe": "萌系",
+    "genshin": "原神",
+    "miku": "初音未来",
+    "scenery": "风景",
+    "white": "白底素材",
+    "avatar": "头像",
+    "kurumi": "七濑胡桃表情包",
+    "fox": "小狐狸图包"
+  },
+  "shapes": {
+    "landscape": "横屏",
+    "portrait": "竖屏",
+    "auto": "自适应",
+    "square": "方图",
+    "free": "不限比例"
+  }
+}

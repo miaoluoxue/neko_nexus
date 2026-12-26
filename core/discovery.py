@@ -56,10 +56,18 @@ def lookup(keyword):
     variants = sorted({(s.theme, s.shape) for s in registry.available() if
                        permits.get((s.key, security.fingerprint(s))) == 'chat'})
     if variants:
-        rank, reason = score('分享壁纸', WALL, ['壁纸','手机壁纸','桌面背景','二次元图片'], '图片素材', '', False)
+        themes = {t: registry.THEMES[t] for t, _ in variants}
+        aliases = ['壁纸','手机壁纸','桌面背景','随机图', *themes, *themes.values()]
+        if 'miku' in themes:
+            aliases.append('初音')
+        if 'fox' in themes:
+            aliases.append('小狐狸')
+        if 'kurumi' in themes:
+            aliases.extend(['七濑胡桃','表情包'])
+        rank, reason = score('随机图片', WALL, aliases, '图片素材', '', False)
         if rank:
-            matches[WALL] = rank, dict(name='分享壁纸', reason=reason, options=variants,
-                                        usage='按选项传 theme 和 shape；不是自拍，不支持指定角色。')
+            matches[WALL] = rank, dict(name='随机图片', reason=reason, options=variants, themes=themes,
+                                        usage='严格匹配主题和方向；无匹配时不要换其他主题。未指定方向用 any，头像用 square。不是自拍。')
     return {k: v[1] for k, v in sorted(matches.items(), key=lambda pair: (-pair[1][0], pair[0]))}
 
 

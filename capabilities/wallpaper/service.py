@@ -22,7 +22,10 @@ def normalize(raw, shape, preview=False):
 
 def resolve(theme, shape, get=request, config=None):
     failure = 'unavailable'
-    for source in available(config):
+    sources = available(config)
+    if shape == 'any':
+        sources = sorted(sources, key=lambda s: s.shape != 'auto')
+    for source in sources:
         if source.key not in allowed(config) or theme != source.theme or shape not in ('any', source.shape):
             continue
         try:

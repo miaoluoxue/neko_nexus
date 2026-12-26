@@ -6,6 +6,8 @@ from . import categories
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
+OPTIONS = json.loads((ROOT / 'data/config/wallpaper/options.json').read_text(encoding='utf8'))
+THEMES, SHAPES = OPTIONS['themes'], OPTIONS['shapes']
 SETTINGS = ROOT / 'data/config/nexus/settings.json'
 LEGACY = ROOT / 'settings.json'
 DEFAULT = frozenset(('alcy_pc', 'alcy_mp', 'alcy_moe'))
@@ -34,7 +36,7 @@ def parse_source(item, provider, hosts):
     key, theme, shape, path = (item.get(k) for k in ('id', 'theme', 'shape', 'path'))
     if not isinstance(key, str) or not ID.fullmatch(key) or not key.startswith(provider + '_'):
         raise ValueError('来源编号必须以平台编号和下划线开头')
-    if theme not in ('anime', 'moe') or shape not in ('landscape', 'portrait'):
+    if not isinstance(theme, str) or theme not in THEMES or not isinstance(shape, str) or shape not in SHAPES:
         raise ValueError('主题或方向无效')
     if not isinstance(path, str) or not re.fullmatch(r'/(?!/)[a-zA-Z0-9_./~-]*', path) or '..' in path:
         raise ValueError('路径无效')
