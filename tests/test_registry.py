@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import registry
+from core import registry
 
 
 class RegistryTest(unittest.TestCase):
@@ -46,4 +46,4 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(registry.allowed(path), set() if disabled else {'alcy_pc'})
 
     def test_legacy(self):
-        self.assertEqual(registry.allowed(registry.ROOT / 'settings.example.json'), registry.DEFAULT)
+        self.assertEqual(registry.allowed(registry.SETTINGS.with_name('settings.example.json')), registry.DEFAULT)

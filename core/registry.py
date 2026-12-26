@@ -1,12 +1,12 @@
-import argparse
 import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
 
-ROOT = Path(__file__).resolve().parent
-SETTINGS = ROOT / 'settings.json'
+ROOT = Path(__file__).resolve().parents[1]
+SETTINGS = ROOT / 'data/config/nexus/settings.json'
+LEGACY = ROOT / 'settings.json'
 DEFAULT = frozenset(('alcy_pc', 'alcy_mp', 'alcy_moe'))
 ID = re.compile(r'[a-z][a-z0-9_]{0,63}')
 HOST = re.compile(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}')
@@ -46,7 +46,7 @@ def parse_source(item, provider, hosts):
     return Source(key, theme, shape, url, tuple(field), tuple(hosts), provider)
 
 
-def load(directory=ROOT / 'packs'):
+def load(directory=ROOT / 'data/packs/wallpaper'):
     sources, issues, duplicates = {}, [], set()
     for file in sorted(directory.glob('*.json')):
         try:
@@ -80,29 +80,21 @@ def load(directory=ROOT / 'packs'):
 SOURCES, ISSUES = load()
 
 
-def allowed(path=SETTINGS, sources=SOURCES):
-    try:
-        data = json.loads(path.read_text(encoding='utf-8-sig'))
-    except FileNotFoundError:
+def allowed(path=None, sources=SOURCES):
+    # 只有新配置不存在时才读取旧版开关。
+    for candidate in (SETTINGS, LEGACY) if path is None else (path,):
+        try:
+            data = json.loads(candidate.read_text(encoding='utf-8-sig'))
+            break
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, RecursionError):
+            return set()
+    else:
         data = {'enabled': True, 'sources': list(DEFAULT)}
-    except (OSError, ValueError, RecursionError):
-        return set()
     if not isinstance(data, dict) or data.get('enabled') is not True:
         return set()
     keys, disabled = data.get('sources'), data.get('disabled_providers', [])
     if not strings(keys) or not strings(disabled):
         return set()
     return set(keys).intersection(s.key for s in sources if s.provider not in disabled)
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--check', action='store_true')
-    args = parser.parse_args()
-    active = allowed()
-    for item in SOURCES:
-        print(item.key, '启用' if item.key in active else '停用')
-    for issue in ISSUES:
-        print(issue)
-    if args.check and (ISSUES or not DEFAULT.issubset(s.key for s in SOURCES)):
-        raise SystemExit(1)

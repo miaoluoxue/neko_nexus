@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 settings.json
 .env
+
+data/cache/
+data/user/
+data/logs/
+dist/

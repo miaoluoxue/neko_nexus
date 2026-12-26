@@ -16,7 +16,8 @@ spec = importlib.util.spec_from_file_location('test_nexus', ROOT / '__init__.py'
 app = importlib.util.module_from_spec(spec)
 with patch.dict(sys.modules, {'plugin.sdk.plugin': sdk, 'test_nexus': app}):
     spec.loader.exec_module(app)
-w = app.wallpaper
+w = app.capabilities.wallpaper.service
+gallery = app.capabilities.wallpaper.gallery
 
 
 def sample():
@@ -36,7 +37,7 @@ class Sources(unittest.TestCase):
 
     def test_fallback(self):
         get = Mock(side_effect=[('', b'bad'), ('', sample())])
-        key, data = w.resolve('anime', 'any', get, ROOT / 'settings.example.json')
+        key, data = w.resolve('anime', 'any', get, ROOT / 'data/config/nexus/settings.example.json')
         self.assertEqual(key, 'alcy_mp')
         self.assertEqual(Image.open(BytesIO(data)).format, 'JPEG')
 
@@ -52,10 +53,10 @@ class Sources(unittest.TestCase):
 
     def test_budget(self):
         with self.assertRaises(ValueError):
-            w.fetch(w.SOURCES[0], lambda url: ('', b'x' * (app.transport.LIMIT + 1)))
+            w.fetch(w.SOURCES[0], lambda url: ('', b'x' * (app.adapters.transport.LIMIT + 1)))
 
     def test_json(self):
-        source = app.registry.Source('test', 'anime', 'portrait', w.SOURCES[1].url, ('data', 'url'), ('t.alcy.cc',))
+        source = app.core.registry.Source('test', 'anime', 'portrait', w.SOURCES[1].url, ('data', 'url'), ('t.alcy.cc',))
         get = Mock(side_effect=[('', b'{"data":{"url":"/img"}}'), ('', sample())])
         self.assertEqual(w.fetch(source, get), sample())
         get.assert_called_with('https://t.alcy.cc/img')
@@ -68,8 +69,8 @@ class Delivery(unittest.IsolatedAsyncioTestCase):
         for receipt, expected in [({'submitted': True}, 'submitted'), (None, 'unknown'),
                                   ({'submitted': False}, 'rejected')]:
             plugin.push_message = Mock(return_value=receipt)
-            with patch.object(app, 'resolve', return_value=('alcy_mp', sample())), \
-                 patch.object(app, 'allowed', return_value={'alcy_mp'}):
+            with patch.object(gallery, 'resolve', return_value=('alcy_mp', sample())), \
+                 patch.object(gallery, 'allowed', return_value={'alcy_mp'}):
                 result = await plugin.share_wallpaper()
             self.assertEqual(result['status'], expected)
             plugin.push_message.assert_called_once()
@@ -80,8 +81,8 @@ class Delivery(unittest.IsolatedAsyncioTestCase):
     async def test_disabled_during_download(self):
         plugin = app.NekoNexusPlugin()
         plugin.push_message = Mock()
-        with patch.object(app, 'resolve', return_value=('alcy_mp', sample())), \
-             patch.object(app, 'allowed', return_value=set()):
+        with patch.object(gallery, 'resolve', return_value=('alcy_mp', sample())), \
+             patch.object(gallery, 'allowed', return_value=set()):
             await plugin.share_wallpaper()
         plugin.push_message.assert_not_called()
 
@@ -115,7 +116,7 @@ class Followup(unittest.IsolatedAsyncioTestCase):
 
     async def test_expiry(self):
         clock = Mock(return_value=0)
-        self.p._conversation = app.Conversation(clock)
+        self.p._conversation = app.core.conversation.Conversation(clock)
         await self.ask()
         clock.return_value = 600
         self.assertEqual((await self.ask(again=True))['status'], 'no_history')
@@ -145,14 +146,14 @@ class Gallery(unittest.IsolatedAsyncioTestCase):
         self.plugin.push_message = Mock(return_value={'submitted': True})
 
     async def test_invalid_count(self):
-        with patch.object(app, 'resolve') as get:
+        with patch.object(gallery, 'resolve') as get:
             for n in (0, True, '3', 5):
                 self.assertEqual((await self.plugin.share_wallpaper(count=n))['status'], 'invalid_count')
             get.assert_not_called()
 
     async def test_order_and_replay(self):
         data = [('a', b'1'), ('a', b'1'), ('b', b'2')]
-        with patch.object(app, 'resolve', side_effect=data), patch.object(app, 'allowed', return_value={'a', 'b'}):
+        with patch.object(gallery, 'resolve', side_effect=data), patch.object(gallery, 'allowed', return_value={'a', 'b'}):
             for _ in range(2):
                 result = await self.plugin.share_wallpaper(count=2, _ctx={'run_id': 'one'})
                 self.assertEqual(result['submitted_count'], 2)
@@ -161,7 +162,7 @@ class Gallery(unittest.IsolatedAsyncioTestCase):
 
     async def test_partial(self):
         data = [('a', b'1'), ('b', b'2'), ('fetch_failed', None)]
-        with patch.object(app, 'resolve', side_effect=data), patch.object(app, 'allowed', return_value={'b'}):
+        with patch.object(gallery, 'resolve', side_effect=data), patch.object(gallery, 'allowed', return_value={'b'}):
             result = await self.plugin.share_wallpaper(count=3)
         self.assertEqual(result['submitted_count'], 1)
         self.assertEqual(self.plugin.push_message.call_args.kwargs['parts'][0]['data'], b'2')

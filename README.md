@@ -31,9 +31,9 @@
 
 ## 0.3 壁纸资源包与管理
 
-`packs/*.json` 是受信任的内置定义，每个文件一个平台。包内的 `hosts` 限制 HTTPS 请求与重定向；`sources` 逐条声明稳定 ID、主题、方向、路径、可选固定查询参数 `query` 和 JSON 路径 `field`（字符串数组）。相同功能可用多个源，按文件名和声明顺序尝试。主题与方向由宿主传入，不能通过聊天覆盖网址、字段或域名。新来源默认不启用，需加入本地 `settings.json` 的 `sources`。
+`data/packs/wallpaper/*.json` 是受信任的内置定义，每个文件一个平台。包内的 `hosts` 限制 HTTPS 请求与重定向；`sources` 逐条声明稳定 ID、主题、方向、路径、可选固定查询参数 `query` 和 JSON 路径 `field`（字符串数组）。相同功能可用多个源，按文件名和声明顺序尝试。主题与方向由宿主传入，不能通过聊天覆盖网址、字段或域名。新来源默认不启用，需加入本地 `data/config/nexus/settings.json` 的 `sources`。
 
-`disabled_providers` 可临时禁用整个平台，恢复时保留原单源偏好。`python registry.py` 在本地只读核对有效源与配置问题，不访问网络；`python registry.py --check` 对内置包做严格检查。异常定义应隔离，不允许重复 ID 劫持旧开关。测试需覆盖旧配置、坏包与好包共存、参数编码、禁用和跨域跳转。CI 在 Python 3.11 上执行配置检查及模拟宿主回归，不请求公共接口。
+`disabled_providers` 可临时禁用整个平台，恢复时保留原单源偏好。`python tools/check_registry.py` 在本地只读核对有效源与配置问题，不访问网络；`python tools/check_registry.py --check` 对内置包做严格检查。异常定义应隔离，不允许重复 ID 劫持旧开关。测试需覆盖旧配置、坏包与好包共存、参数编码、禁用和跨域跳转。CI 在 Python 3.11 上执行配置检查及模拟宿主回归，不请求公共接口。
 
 ## 0.4 聊天图组
 
@@ -49,6 +49,8 @@
 
 ## 本地试用
 
-将插件目录按宿主开发插件布局放在 `plugin/plugins/neko_nexus`，环境需要 Pillow。启动前检查网络和读取权限。本版不自动启动。缺省允许三个内置来源；复制 `settings.example.json` 为同目录 `settings.json`，从 `sources` 删除对应 ID 即可关掉单源，`enabled` 设为 `false` 关闭全部。无效配置停用，删除配置会恢复默认。未完成实机验证前建议仅在开发环境试用。
+[目录规范与旧配置迁移](docs/architecture.md)
+
+将插件目录按宿主开发插件布局放在 `plugin/plugins/neko_nexus`，环境需要 Pillow。启动前检查网络和读取权限。本版不自动启动。缺省允许三个内置来源；复制 `data/config/nexus/settings.example.json` 为同目录 `settings.json`，从 `sources` 删除对应 ID 即可关掉单源，`enabled` 设为 `false` 关闭全部。无效配置停用，新旧两处均无配置时恢复默认。未完成实机验证前建议仅在开发环境试用。
 
 在插件目录运行 `python -m unittest discover -s tests`。测试使用内存图片、模拟 HTTP 和 SDK，不能替代真实域名跳转、宿主工具发现和多角色切换测试。
