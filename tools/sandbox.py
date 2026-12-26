@@ -78,6 +78,9 @@ def serve(port, image):
     stop = threading.Event()
 
     threading.Thread(target=heartbeat, args=(stop, token), daemon=True).start()
+    if sys.platform == 'win32':
+        from tools.desktop_review import listen
+        threading.Thread(target=listen, args=(stop, token), daemon=True).start()
     print('控制器已就绪，出口 IP 未验证。按 Ctrl+C 停止。')
     try:
         while channel.session()[0] == token:

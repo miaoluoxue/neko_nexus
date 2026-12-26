@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
-from . import preferences, registry as reg, integrations as api, categories as cat, security, traffic
+from . import preferences, registry as reg, integrations as api, categories as cat, security, traffic, review
 from ..sandbox import channel
 
 LOCK = Lock()
@@ -34,12 +34,14 @@ def snapshot():
         row['category'] = cat.group(data, row['id'], row.get('kind', 'image'))
         row['chat'] = row['id'] not in data.get('no_chat', [])
     try:
-        channel.session()
+        token, _ = channel.session()
         controller = True
+        desktop = review.desktop_ready(token)
     except ConnectionError:
-        controller = False
+        controller = desktop = False
     default = data.get('default_platform')
-    return dict(preferences=preferences.load(), issues=issues, imageOptions=reg.OPTIONS, controller=controller, policyReady=traffic.revision() != 'offline', audit=audit, categories=cat.names(data), presets=list(cat.PRESETS['names']),
+    review.annotate(rows)
+    return dict(desktop=desktop, preferences=preferences.load(), issues=issues, imageOptions=reg.OPTIONS, controller=controller, policyReady=traffic.revision() != 'offline', audit=audit, categories=cat.names(data), presets=list(cat.PRESETS['names']),
                 defaultCategory=data.get('default_category', 'other'), defaultPlatform=default if isinstance(default, str) and default in hosts else '',
                 blockedCategories=data.get('disabled_categories', []), platforms=hosts, fixed=list({s.provider for s in reg.SOURCES}), events=api.events(),
                 revision=revision, rows=rows, enabled=data['enabled'], disabled=data.get('disabled_providers', []))
@@ -60,6 +62,16 @@ def update(revision, change):
         current = next((r for r in state['rows'] if r['id'] == key), None)
         if action in ('service_delete', 'service_edit', 'delete', 'edit') and not current:
             raise ValueError('只能修改有效且编号唯一的来源')
+        if action in ('review', 'review_all', 'request_permit'):
+            if action != 'review_all' and not current:
+                raise ValueError('接口已变更，请刷新。')
+            if action == 'request_permit':
+                if not state['policyReady'] or change.get('digest') != current['digest']:
+                    raise ValueError('请刷新配置并核对出口策略。')
+                review.request(current, flag, channel.session()[0])
+            else:
+                review.record(state['rows'] if action == 'review_all' else [current], 'manual')
+            return snapshot()
         if action == 'revoke' and current:
             security.decide(key, current['digest'], 'revoke')
             return snapshot()
@@ -139,4 +151,9 @@ def update(revision, change):
         finally:
             if temp is not None and os.path.exists(temp.name):
                 os.unlink(temp.name)
-        return snapshot()
+        result = snapshot()
+        if saving:
+            saved = next(r for r in result['rows'] if r['id'] == key)
+            review.record([saved], 'auto')
+            result['audit'] = security.report()[1]
+        return result

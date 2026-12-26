@@ -37,6 +37,8 @@ def decide(key, digest, scope):
     if scope not in ('test', 'chat', 'revoke'):
         raise ValueError('未知权限')
     with database() as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='prompts'").fetchone():
+            db.execute('DELETE FROM prompts WHERE id=?', (key,))
         db.execute('DELETE FROM permits WHERE id=?', (key,))
         if scope != 'revoke':
             db.execute('INSERT INTO permits VALUES (?,?,?)', (key, digest, scope))

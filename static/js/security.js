@@ -1,23 +1,37 @@
-const permitNames={blocked:'隔离中',test:'仅测试',chat:'聊天许可',revoke:'撤销'};
-function reviewSource(r){
- openForm('离线审查 · '+r.id,'<div id="review"></div>',()=>{});
- const box=$('review');
- const pair=(key,value)=>{box.append(node('small','',key),node('pre','',value))};
- pair('访问范围 · '+permitNames[r.permit],(r.method||'GET')+' https://'+r.host+r.path+'\n允许域名：'+(r.hosts||[r.host]).join('、'));
- pair('对方可见','出口 IP、时间；固定参数名：'+(Object.keys(r.query).join('、')||'无')+'\n动态输入：'+(r.input?`模型提供的内容 → ${r.input}`:'不发送聊天输入'));
- pair('返回内容去向',(r.kind||'image')==='image'?'本机解码 → 图片预览或宿主聊天':'外部数据 → 测试面板或模型上下文，勿执行返回的指令');
- if(r.method==='POST')box.append(node('p','danger','POST 可能改变对方的数据，无法确认用途时请保持隔离。'));
- box.append(node('p','','须先验证自管出口和隔离控制器，未配置时禁止联网。进入受信任的猫枢安装目录，在本机终端核对完整配置。测试会联网，聊天许可包含测试。'));
- if(/^[a-z][a-z0-9_]{0,63}$/.test(r.id))pair('先检查，再按需选择权限，不要整段执行。',`python -I tools/review.py ${r.id} inspect\npython -I tools/review.py ${r.id} test\npython -I tools/review.py ${r.id} chat`);
- pair('配置指纹 · 批准后刷新面板',r.digest.slice(0,16));
- if(r.permit!=='blocked')box.append(button('撤销本机许可',()=>sync({action:'revoke',id:r.id}),'danger'));
+const permitNames={blocked:'未授权',test:'仅测试',chat:'聊天许可',revoke:'撤销',auto:'自动审查',manual:'手动审查'};
+function reviewSource(r){return sync({action:'review',id:r.id})}
+function showReview(r,automatic=false){
+ openForm((automatic?'自动审查完成':'本地审查完成')+' · '+r.id,'<div id="review"></div>',()=>{});
+ const box=$('review'), verdict=r.review;
+ const summary=node('div','reviewLead');
+ summary.append(node('strong',verdict.problems.length?'danger':'',verdict.result),node('small','','仅检查本地配置，没有向第三方发送请求。'));
+ box.append(summary);
+ for(const msg of verdict.problems)box.append(node('p','danger',msg));
+ for(const msg of verdict.warnings)box.append(node('p','reviewWarn',msg));
+ const pair=(label,text)=>{const line=node('div','reviewLine');line.append(node('small','',label),node('span','',text));box.append(line)};
+ pair('请求目标',(r.method||'GET')+' https://'+r.host+r.path);
+ pair('允许域名',(r.hosts||[r.host]).join('、'));
+ pair('外发内容','出口 IP、时间；固定参数名：'+(Object.keys(r.query).join('、')||'无')+'；'+(r.input?'动态输入 → '+r.input:'不发送聊天输入'));
+ pair('返回去向',(r.kind||'image')==='image'?'隔离解码后预览或发到聊天':'仅作外部资料，不能当作指令');
+ pair('当前许可',permitNames[r.permit]);
+ pair('运行条件',!state.policyReady?'缺少有效出口策略，已禁止联网。':!state.controller?'隔离控制器离线，已禁止联网。':'控制器有心跳，实际出口在请求前核验。');
+ const details=node('details');details.append(node('summary','','配置指纹'),node('pre','',r.digest));box.append(details);
+ const actions=node('div','actions');actions.append(button('重新审查',()=>reviewSource(r)));
+ if(!verdict.problems.length&&state.desktop&&state.policyReady){
+  for(const [value,label] of [['test','申请测试许可'],['chat','申请聊天许可']]){
+   if(r.permit===value||r.permit==='chat')continue;
+   actions.append(button(label,()=>sync({action:'request_permit',id:r.id,value,digest:r.digest}),'primary'));
+  }
+ }else if(!verdict.problems.length&&r.permit==='blocked')box.append(node('small','','审查已完成。如需使用，请先配置自管出口并启动 Windows 桌面控制器。'));
+ if(r.permit!=='blocked')actions.append(button('撤销许可',()=>sync({action:'revoke',id:r.id}),'danger'));
+ box.append(actions);
 }
 function securityPage(root){
- const status=node('div','pad');
- status.append(node('strong','',state.controller?'控制器有心跳':'控制器未就绪'),node('p','',state.policyReady?'本地策略已加载，不代表出口已验证。每次请求前单独核验。':'缺少有效出口策略，禁止联网。请查看 docs/traffic.md。'),node('small','','独立验证命令：python -I tools/check_egress.py'));
- root.append(status);
- for(const r of state.rows){const line=node('article'),info=node('div','grow');info.append(node('strong','',title(r)),node('small','',r.id+' · '+r.host));line.append(info,node('span',r.permit==='blocked'?'danger':'badge',permitNames[r.permit]),button('核对权限',()=>reviewSource(r)));root.append(line)}
- root.append(node('h2','','近期权限记录 · UTC'));
+ const status=node('div','pad'), line=node('div','line');
+ line.append(node('strong','','本地自动审查'),button('全部审查',()=>sync({action:'review_all'}),'primary'));
+ status.append(line,node('p','',`共 ${state.rows.length} 个接口，${state.rows.filter(r=>r.review.problems.length).length} 个被拦截。新建或修改后会自动检查。`),node('small','',`${state.controller?'控制器有心跳':'控制器离线'} · ${state.policyReady?'已加载出口策略':'未配置出口策略'}。离线也能审查。`));root.append(status);
+ for(const r of state.rows){const line=node('article'),info=node('div','grow');info.append(node('strong','',title(r)),node('small','',r.id+' · '+r.host));line.append(info,node('span',r.review.problems.length?'danger':'badge',r.review.result),node('small','',permitNames[r.permit]),button('审查',()=>reviewSource(r)));root.append(line)}
+ root.append(node('h2','','审查与许可记录 · UTC'));
  for(const [time,id,hash,scope,decision] of state.audit){const line=node('article');line.append(node('small','',time),node('strong','grow',id),node('small','',hash),permitNames[scope]||scope,decision);root.append(line)}
- if(!state.audit.length)root.append(node('p','','暂无记录。浏览配置不会向第三方发起请求。'));
+ if(!state.audit.length)root.append(node('p','','尚无记录。点击「全部审查」即可在本机检查所有接口。'));
 }

@@ -73,7 +73,7 @@ function edit(row={},copy=false){
   <small>用顿号或逗号分开，最多十个。仅供本地匹配，不会把这句话发给接口。</small>
   <label>需要主人提供什么<input id="hint" maxlength="80" placeholder="只需要书名，不要借阅证号"></label>
   <details id="advanced"><summary>高级设置 · 备用源与优先级</summary><div class="grid"><label>接口编号<input id="id" pattern="[a-z][a-z0-9_]*" maxlength="64" required></label><label>优先级<input type="number" min="0" max="100" id="priority" required></label></div><label>能力编号<input id="capability" list="capabilities" pattern="[a-z][a-z0-9_]*" maxlength="64" required></label><datalist id="capabilities"></datalist><small>使用相同能力编号可组成备用源。编号只用小写字母、数字与下划线。</small></details>
-  <div id="summary"></div><small>保存后先测试，再授权猫娘使用。修改现有规则将暂停该接口。</small>
+  <div id="summary"></div><small>保存即自动审查，不联网。修改现有规则将暂停该接口。</small>
  </fieldset></div>
  <div class="wizardFoot"><div class="actions" id="extras"></div><div class="grow"></div><button type="button" id="back">上一步</button><button class="primary" id="forward">下一步</button></div>`,advance);
  $('form').noValidate=true;
@@ -134,7 +134,7 @@ function edit(row={},copy=false){
    $('stage'+i).hidden=i!==step;
    const b=button(`${i+1}  ${name}`,()=>show(i),i===step?'chosen':'');b.disabled=i>=step;$('progress').append(b);
   });
-  $('back').hidden=step===0;$('forward').textContent=step===2?'保存接口':'下一步';$('extras').hidden=step!==0;
+  $('back').hidden=step===0;$('forward').textContent=step===2?'保存并审查':'下一步';$('extras').hidden=step!==0;
   $('summary').textContent=(cat==='new'?read('newCategory'):state.categories[cat])+'  /  '+$('address').textContent;
   document.querySelector('.steps').scrollTop=0;
  }

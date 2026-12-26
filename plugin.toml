@@ -4,7 +4,7 @@ type = "plugin"
 name = "猫枢 · Neko Nexus"
 description = "为当前聊天提供已授权的生活查询、出行建议依据与分享能力。倾诉时优先听主人说，不机械查数据。"
 keywords = ["猫枢", "你能做什么", "新增能力", "带伞", "穿衣", "天气", "冷知识", "API", "查询", "解析", "壁纸", "二次元图片", "萌系插画", "初音未来", "原神壁纸", "随机头像", "随机图"]
-version = "0.16.0"
+version = "0.17.0"
 entry = "plugin.plugins.neko_nexus:NekoNexusPlugin"
 
 [plugin.author]
