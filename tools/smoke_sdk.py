@@ -58,6 +58,9 @@ async def run(host, temp):
     check('error' in stale, '拒绝过期版本')
     restored = (await instance.manage_sources(revision=saved['revision'], change=dict(action='global', value=True))).value
     check(restored['enabled'] is True, '恢复临时开关')
+    check('rain' in metas['invoke_capability'].input_schema['properties']['scene']['enum'], '宿主可见出行情境')
+    heard = await instance.invoke_capability(capability='lookup', scene='listen')
+    check('倾诉' in heard.value['summary'], '倾诉分支不需要外部数据')
     check((await instance.find_capability()).value['summary'] == '{}', '无授权不暴露服务')
     check('没有可用来源' in (await instance.invoke_capability(capability='smoke')).value['summary'], '空能力拒绝调用')
     check((await instance.share_wallpaper()).value['status'] == 'offline', '控制器缺失时不发图')

@@ -1,4 +1,7 @@
+import json
+
 from .panel import dispatch
+from ..core import companion
 from plugin.sdk.plugin import NekoPluginBase, Ok, neko_plugin, plugin_entry
 
 from ..core.conversation import Conversation, identity
@@ -72,24 +75,27 @@ class NekoNexusPlugin(NekoPluginBase):
     async def manage_sources(self, revision='', change=None, **kwargs):
         return Ok(await dispatch(revision, change))
 
-    @plugin_entry(id='find_capability', name='查找猫枢能力', description='按关键词查找主人已授权的自定义查询服务。',
+    @plugin_entry(id='find_capability', name='查找猫枢能力', description='当事实能帮主人做决定时，用短语找已授权能力，如带伞、穿衣、冷知识。仅倾诉或已有可用结果时不查。发现后用 invoke_capability，沿用本轮已知条件。',
                   input_schema={'type': 'object', 'properties': {'keyword': {'type': 'string'}}},
                   llm_result_fields=['summary'])
     async def find_capability(self, keyword='', **kwargs):
         from .services import discover
-        return Ok({'summary': str(discover(keyword))})
+        if companion.scene_for(keyword) == 'listen':
+            return Ok({'summary': companion.LISTEN})
+        return Ok({'summary': json.dumps(discover(keyword), ensure_ascii=False)})
 
     @plugin_entry(id='invoke_capability', name='使用猫枢能力', timeout=16,
-                  description='按已发现的能力编号执行公开查询。仅提供主人要求查询的关键词，不传聊天记录或隐私数据。',
+                  description='用发现的能力编号与 scene 回答实际问题。例：明早骑车带伞吗，已知上海时只传上海和 rain。缺城市先问，倾诉不查。依据结果用自己的人格接话，不照读数据，不传原话或隐私。',
                   input_schema={'type': 'object', 'properties': {'capability': {'type': 'string'},
-                                'value': {'type': 'string', 'maxLength': 500}}, 'required': ['capability']},
+                                'scene': {'type':'string', 'enum':['general','listen', *companion.SCENES]},
+                                'value': {'type': 'string', 'maxLength': 80, 'description':'只传已明确的最小查询值，不传原因或对话'}}, 'required': ['capability']},
                   llm_result_fields=['summary'])
-    async def invoke_capability(self, capability='', value='', **kwargs):
+    async def invoke_capability(self, capability='', value='', scene='general', **kwargs):
         from .services import invoke
         scope, call = identity(getattr(self, 'ctx', None), kwargs.get('_ctx'))
         if not hasattr(self, '_services'):
             self._services = Conversation()
         async def perform():
-            return await invoke(capability, value, self.push_message, scope[0] or None)
+            return await invoke(capability, value, self.push_message, scope[0] or None, scene=scene)
         result = await self._services.once(scope, call, perform)
         return Ok(result if isinstance(result, dict) else {'summary': '执行未确认，请勿重复请求。'})
