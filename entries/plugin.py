@@ -60,7 +60,7 @@ class NekoNexusPlugin(NekoPluginBase):
                 history.remember(scope, choice)
             return status, sent
 
-        result = await history.once(scope, call, perform)
+        result = await history.once(scope, call, perform, (theme, shape, again, count))
         status, sent = result if isinstance(result, tuple) else (result, 0)
         summary = MESSAGES[status]
         if status == 'submitted':
@@ -96,7 +96,7 @@ class NekoNexusPlugin(NekoPluginBase):
             self._services = Conversation()
         async def perform():
             return await invoke(capability, value, self.push_message, scope[0] or None, scene=scene)
-        result = await self._services.once(scope, call, perform)
+        result = await self._services.once(scope, call, perform, (capability, value, scene))
         return Ok(result if isinstance(result, dict) else {'summary': '执行未确认，请勿重复请求。'})
 
     @llm_tool(
@@ -120,7 +120,7 @@ class NekoNexusPlugin(NekoPluginBase):
         }, 'required':['action'], 'additionalProperties':False},
     )
     async def tool_nexus(self, action, keyword='', page=1, capability='', value='', scene='general',
-                         theme=None, shape=None, count=1, again=False, _ctx=None):
+                         theme=None, shape=None, count=1, again=False, _ctx=None, **_):
         if scene == 'listen' or companion.scene_for(keyword) == 'listen':
             return {'summary': companion.LISTEN}
         if action in ('list', 'find'):

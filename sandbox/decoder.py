@@ -1,6 +1,7 @@
 import json
 import re
 import sys
+from datetime import date, datetime
 from io import BytesIO
 
 
@@ -20,6 +21,84 @@ def unique(items):
     return dict(items)
 
 
+LOCATION = ('city', 'date', 'time', '城市', '日期', '时间')
+OBSERVATIONS = ('weather', 'condition', 'temperature_c', 'temp_c', 'low_c', 'high_c',
+                'rain_probability_pct', '天气', '气温', '最低温', '最高温', '降水概率')
+METRICS = ('temperature_2m_min', 'temperature_2m_max', 'temperature_2m',
+           'precipitation_probability_max', 'precipitation_probability')
+
+
+def forecast(data, prefix):
+    series = data.get(prefix)
+    units = data.get(prefix + '_units')
+    if not isinstance(series, dict) or not isinstance(units, dict):
+        return None
+    times = series.get('time')
+    if not isinstance(times, list) or not times:
+        return None
+    hourly = prefix == 'hourly'
+    pattern = r'\d{4}-\d{2}-\d{2}' + (r'[T ]\d{2}:\d{2}(?::\d{2})?' if hourly else '')
+    parse = datetime.fromisoformat if hourly else date.fromisoformat
+    for stamp in times:
+        if not isinstance(stamp, str) or not re.fullmatch(pattern, stamp):
+            return None
+        try:
+            parse(stamp)
+        except ValueError:
+            return None
+    columns = {'time': times}
+    selected = {}
+    for key in METRICS:
+        values = series.get(key)
+        valid_units = ('%',) if key.startswith('precipitation') else ('°C', '°F')
+        if units.get(key) not in valid_units or not isinstance(values, list) or len(values) != len(times):
+            continue
+        if any(v is not None and type(v) not in (int, float) for v in values):
+            continue
+        columns[key] = values
+        selected[key] = units[key]
+    if not selected:
+        return None
+    return columns, selected
+
+
+def weather_json(obj):
+    if not isinstance(obj, dict) or obj.get('error'):
+        return '{}'
+    data = obj.get('data', obj)
+    if not isinstance(data, dict) or data.get('error'):
+        return '{}'
+    facts = {}
+    for key in LOCATION + OBSERVATIONS:
+        value = data.get(key)
+        if type(value) in (str, int, float) and str(value).strip() and len(str(value)) <= 64:
+            if isinstance(value, str):
+                check_text(value)
+            facts[key] = value
+    daily = forecast(data, 'daily')
+    hourly = forecast(data, 'hourly')
+    # 同一组索引覆盖前两天，超限时按整行抽样。
+    for limit in (48, 36, 24, 16, 12, 8, 4, 2, 0):
+        result = facts.copy()
+        for prefix, block, count in (('daily', daily, min(3, limit)), ('hourly', hourly, limit)):
+            if not block or not count:
+                continue
+            columns, units = block
+            size = min(len(columns['time']), 48 if prefix == 'hourly' else 3)
+            indices = range(size) if size <= count else [i * (size - 1) // (count - 1) for i in range(count)]
+            rows = {key: [values[i] for i in indices] for key, values in columns.items()}
+            kept = {key: unit for key, unit in units.items() if any(v is not None for v in rows[key])}
+            if kept:
+                result[prefix] = {key: rows[key] for key in ('time', *kept)}
+                result[prefix + '_units'] = kept
+        if not set(result).difference(LOCATION):
+            return '{}'
+        text = json.dumps(result, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+        if len(text) <= 1800:
+            return text
+    return '{}'
+
+
 def decode(mode, raw, field=(), shape='any'):
     if mode in ('image', 'preview'):
         from PIL import Image, ImageOps
@@ -35,11 +114,18 @@ def decode(mode, raw, field=(), shape='any'):
                 raise ValueError('不是横图')
             view.thumbnail((400, 300) if mode == 'preview' else (2048, 2048))
             out = BytesIO()
-            clean = view.convert('RGB')
+            if 'A' in view.getbands() or 'transparency' in view.info:
+                rgba = view.convert('RGBA')
+                clean = Image.new('RGB', view.size, 'white')
+                clean.paste(rgba, mask=rgba.getchannel('A'))
+            else:
+                clean = view.convert('RGB')
             clean.info.clear()
             clean.save(out, 'JPEG', quality=84)
             return out.getvalue()
-    if field or mode == 'json':
+    if field and mode == 'weather_text':
+        raise ValueError('天气路径须使用结构化模式')
+    if field or mode in ('json', 'weather'):
         result = json.loads(raw, object_pairs_hook=unique)
         validate_json(result)
         json.dumps(result, allow_nan=False)
@@ -47,21 +133,34 @@ def decode(mode, raw, field=(), shape='any'):
             result = result[int(key)] if isinstance(result, list) else result[key]
         if result is None:
             raise ValueError('字段为空')
+        if mode == 'weather':
+            return check_text(weather_json(result)).encode()
         text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
     else:
         text = raw.decode('utf-8-sig')
+    text = check_text(text, mode == 'address')
+    if mode == 'weather_text':
+        if any(mark in text for mark in '{}[]') or text.startswith(('"', '```')):
+            raise ValueError('天气文本疑似结构化数据')
+        text = text[:500]
+        if not any(unit in text for unit in ('雨', '晴', '雪', '℃', '°C', '度', '阴', '云')):
+            raise ValueError('天气资料不足')
+    return text[:2400].encode()
+
+
+def check_text(text, address=False):
     if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]', text):
         raise ValueError('异常控制字符')
     text = text.strip()
     if not text or text.startswith('<'):
         raise ValueError('无效响应')
-    if mode == 'address':
+    if address:
         if len(text) > 2048 or any(c.isspace() for c in text):
             raise ValueError('地址无效')
-        return text.encode()
+        return text
     if re.search(r'://|www\.|data:|file:|javascript:|[\w-]+\.[a-z]{2,}\b', text, re.I):
         raise ValueError('不交付外部链接')
-    return text[:2400].encode()
+    return text
 
 
 if __name__ == '__main__':

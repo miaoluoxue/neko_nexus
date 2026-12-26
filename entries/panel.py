@@ -1,7 +1,8 @@
+import logging
 import asyncio
 import base64
 
-from ..core import management, registry
+from ..core import management, registry, integrations
 from .services import invoke
 from ..sandbox import channel
 from ..capabilities.wallpaper.service import fetch, normalize
@@ -21,7 +22,7 @@ async def dispatch(revision, change):
             return management.snapshot()
         if change.get('action') == 'test':
             channel.session()
-            if any(r['id'] == change['id'] for r in (registry.settings() or {}).get('services', [])):
+            if any(r['id'] == change['id'] for r in integrations.active(registry.settings(), False)):
                 return await invoke(change['id'], change.get('value', ''))
             return await asyncio.wait_for(asyncio.to_thread(preview, change['id']), 12)
         return management.update(revision, change)
@@ -33,5 +34,8 @@ async def dispatch(revision, change):
         return {'error': '请检查输入字段。'}
     except ValueError as exc:
         return {'error': str(exc)[:120]}
-    except Exception:
+    except Exception as exc:
+        key = change.get('id') if isinstance(change, dict) else None
+        safe = key if isinstance(key, str) and registry.ID.fullmatch(key) else '-'
+        logging.getLogger(__name__).warning('面板失败 id=%s type=%s', safe, type(exc).__name__)
         return {'error': '操作失败，请检查网络与文件权限；编辑失败时请刷新核对许可。'}

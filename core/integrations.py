@@ -1,9 +1,11 @@
+import math
 import re
 from collections import deque
 from datetime import datetime
 from threading import Lock
 
 from . import registry as reg, categories
+from .traffic import sensitive_name, valid_host
 
 EVENTS = deque(maxlen=80)
 LOCK = Lock()
@@ -21,8 +23,19 @@ def events():
         return list(EVENTS)
 
 
-def platforms(data):
-    return {**{s.provider: s.hosts[0] for s in reg.SOURCES}, **data.get('platforms', {})}
+def platforms(data, issues=None):
+    hosts = {s.provider: s.hosts[0] for s in reg.SOURCES}
+    extra = data.get('platforms', {})
+    if not isinstance(extra, dict):
+        reg.issue(issues, '平台列表格式无效')
+        return hosts
+    for i, (key, host) in enumerate(extra.items(), 1):
+        if (not isinstance(key, str) or not reg.ID.fullmatch(key) or key in hosts
+                or not isinstance(host, str) or not valid_host(host)):
+            reg.issue(issues, f'平台 #{i}：编号重复、编号或域名无效')
+            continue
+        hosts[key] = host
+    return hosts
 
 
 def validate(row, hosts):
@@ -53,41 +66,71 @@ def validate(row, hosts):
     if not isinstance(params, dict) or len(params) > 20 or row['input'] in params:
         raise ValueError('固定参数过多或与动态参数重名')
     for key in [*params, *([row['input']] if row['input'] else [])]:
-        if not re.fullmatch(r'[\w-]{1,64}', key) or re.search('password|secret|token|key|auth|cookie', key, re.I):
+        if not isinstance(key, str) or not re.fullmatch(r'[\w-]{1,64}', key) or sensitive_name(key):
             raise ValueError('参数名无效或含凭据字段')
-    if not all(type(v) in (int, float, str, bool) and len(str(v)) <= 512 for v in params.values()):
+    if not all(type(v) in (int, float, str, bool) and len(str(v)) <= 512
+               and (not isinstance(v, float) or math.isfinite(v)) for v in params.values()):
         raise ValueError('参数只能是简短文本、数字或布尔值')
+
+
+def valid_services(data, hosts, issues=None):
+    fixed = {s.key for s in reg.SOURCES}
+    counts = reg.id_counts(data)
+    for i, row in enumerate(reg.entries(data, 'services', issues), 1):
+        key = reg.row_id(row)
+        if key in fixed or counts[key] > 1:
+            reg.issue(issues, f'通用接口 #{i}：编号重复')
+            continue
+        try:
+            validate(row, hosts)
+        except ValueError:
+            reg.issue(issues, f'通用接口 #{i}：平台、参数或接口定义无效')
+            continue
+        yield row
 
 
 def change_service(data, change):
     act, key = change['action'], change['id']
+    if act in ('platform_add', 'platform_delete'):
+        hosts = data.setdefault('platforms', {})
+        if not isinstance(hosts, dict) or not isinstance(key, str):
+            raise ValueError('平台配置无效')
+        if act == 'platform_add':
+            host = change.get('host')
+            host = host.lower() if isinstance(host, str) else ''
+            if not reg.ID.fullmatch(key) or key in hosts or key in platforms(data) or not valid_host(host):
+                raise ValueError('请使用唯一的平台编号和完整公网域名，不含协议或路径')
+            hosts[key] = host
+        else:
+            if key not in hosts or any(s.provider == key for s in reg.SOURCES) or any(
+                    isinstance(r, dict) and r.get('provider') == key for r in reg.entries(data, 'services')):
+                raise ValueError('不能移除内置平台或仍有关联接口的平台')
+            del hosts[key]
+        return
     services = data.setdefault('services', [])
-    hosts = data.setdefault('platforms', {})
-    if act == 'platform_add':
-        host = change['host'].lower()
-        if not reg.ID.fullmatch(key) or key in platforms(data) or not reg.HOST.fullmatch(host):
-            raise ValueError('请使用唯一的平台编号和完整公网域名，不含协议或路径')
-        hosts[key] = host
-        return
-    if act == 'platform_delete':
-        if key not in hosts or any(r['provider'] == key for r in services):
-            raise ValueError('不能移除内置平台或仍有关联接口的平台')
-        del hosts[key]
-        return
-    existing = next((r for r in services if r['id'] == key), None)
-    if act != 'service_add' and not existing:
+    if not isinstance(services, list):
+        raise ValueError('接口列表格式无效')
+    reg.unique_id(data, key, act == 'service_add')
+    index = next((i for i, r in enumerate(services) if reg.row_id(r) == key), None)
+    if act != 'service_add' and index is None:
         raise ValueError('接口不存在')
-    if existing:
-        services.remove(existing)
-    if act != 'service_delete':
+    if act == 'service_delete':
+        services.pop(index)
+    else:
         row = change['row']
-        validate(row, platforms(data))
-        if key != row['id'] or (existing and act == 'service_add') or key in {s.key for s in reg.catalog(data)}:
-            raise ValueError('编号已使用或不一致')
-        for other in services:
-            if other['capability'] == row['capability'] and (other['kind'] != row['kind'] or bool(other['input']) != bool(row['input'])):
+        hosts = platforms(data)
+        validate(row, hosts)
+        if key != row['id']:
+            raise ValueError('编号不一致')
+        for other in valid_services(data, hosts):
+            if other['id'] == key or other['capability'] != row['capability']:
+                continue
+            if other['kind'] != row['kind'] or bool(other['input']) != bool(row['input']):
                 raise ValueError('同一能力的来源需保持相同返回类型与输入要求')
-        services.append(row)
+        if index is None:
+            services.append(row)
+        else:
+            services[index] = row
     data['sources'] = [k for k in data['sources'] if k != key]
     data['no_chat'] = sorted((set(data.get('no_chat', [])) - {key}) | ({key} if act != 'service_delete' else set()))
 
@@ -96,13 +139,12 @@ def active(data, chat=True):
     if not data or not data['enabled']:
         return []
     rows = []
-    for row in data.get('services', []):
+    for row in valid_services(data, platforms(data)):
         if row['id'] not in data['sources'] or row['provider'] in data.get('disabled_providers', []):
             continue
         if not categories.enabled(data, row['id'], row['kind']):
             continue
         if chat and row['id'] in data.get('no_chat', []):
             continue
-        validate(row, platforms(data))
         rows.append(row)
     return sorted(rows, key=lambda row: -row['priority'])

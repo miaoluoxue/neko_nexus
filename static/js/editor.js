@@ -25,7 +25,7 @@ function splitAddress(raw){
  if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||!u.hostname.includes('.'))throw Error('请粘贴不带凭证、端口或片段的 HTTPS 地址。');
  const query=Object.create(null);
  for(const [key,value] of u.searchParams){
-  if(/token|secret|password|key|auth|cookie/i.test(key))throw Error('地址里可能有密钥，请先移除敏感参数。');
+  if(/token|secret|password|authorization|apikey|cookie|(?:^|[_-])(?:key|auth|pwd|sid|session)(?:$|[_-])/i.test(key))throw Error('地址里可能有密钥，请先移除敏感参数。');
   if(key in query)throw Error('检测到重复参数，请分别核对后再填写。');
   query[key]=value;
  }
@@ -82,11 +82,12 @@ function edit(row={},copy=false){
   $(where).replaceChildren();
   for(const [id,label] of Object.entries(items)){
    const b=button(label,()=>{select(id);choices(where,items,id,select)},id===current?'chosen':'');
+   if(where==='types'&&['video','link'].includes(id)){b.disabled=true;b.textContent+='（暂不支持）'}
    b.setAttribute('aria-pressed',String(id===current));$(where).append(b);
   }
  }
  choices('categories',{...state.categories,new:'＋ 自定义'},cat,id=>{cat=id;$('customName').hidden=id!=='new';if(id==='new')$('newCategory').focus()});
- function kindChanged(id){kind=id;$('delivery').textContent=({text:'纯文本由猫娘组织回复。',json:'留空时交付整个 JSON。',image:'直接返回图片，或从指定字段取同域图片。',video:'交付 HTTPS 视频链接，不在聊天内播放。',link:'从响应中提取 HTTPS 链接。'})[kind]}
+ function kindChanged(id){kind=id;$('delivery').textContent=({text:'纯文本由猫娘组织回复。',json:'留空时交付整个 JSON。',image:'直接返回图片，或从指定字段取同域图片。',video:'隔离模式不支持视频，请改选其他类型。',link:'隔离模式不支持外链，请改选其他类型。'})[kind]}
  choices('types',labels,kind,kindChanged);kindChanged(kind);
  $('aliases').value=(row.aliases||[]).join('、');$('hint').value=row.hint||'';
  $('apiName').value=(row.name||'')+(copy?' 副本':'');$('id').value=code;$('id').disabled=existing;
@@ -144,6 +145,7 @@ function edit(row={},copy=false){
   if(read('provider')==='+'&&(!read('host')||!read('platformKey')))throw Error('请填写新平台编号和域名。');
   if(step===1){if(!read('path').startsWith('/'))throw Error('请求路径应以 / 开头。');params()}
   if(step<2)return show(step+1);
+  if(['video','link'].includes(kind))throw Error('请改选支持的交付类型。');
   const custom=read('provider')==='+';
   const r={id:read('id'),name:read('apiName'),kind,query:params(),priority:Number(read('priority')),provider:custom?read('platformKey'):read('provider')};
   for(const k of ['description','input','method','path','field','capability'])r[k]=read(k);

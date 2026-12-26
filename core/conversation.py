@@ -16,11 +16,16 @@ def identity(ctx, raw):
                     return str(value).strip()
         return ''
 
-    role = field('lanlan_name', 'lanlan', '_current_lanlan')
+    role = field('lanlan_name', 'lanlan', 'current_lanlan', '_current_lanlan')
     user = field('user_id', 'actor_id', 'author_id', 'sender_id')
     channel = field('channel', 'platform')
-    call = reply.get('call_id') or reply.get('request_id') or raw.get('run_id')
-    return (role, channel, user), str(call or '').strip()
+    if channel in ('chat_tool', 'single', ''):
+        channel = 'local'
+    request = reply.get('request_id') or raw.get('request_id') or raw.get('run_id')
+    call = reply.get('call_id') or raw.get('call_id')
+    if not request and str(call).startswith('call_') and str(call)[5:].isdigit():
+        call = None
+    return (role, channel, user), (str(request or ''), str(call or '')) if request or call else None
 
 
 class Conversation:
@@ -32,10 +37,10 @@ class Conversation:
 
     def remember(self, scope, choice):
         role, channel, user = scope
-        if role and (user or channel in ('', 'local', 'single')):
+        if user or channel == 'local':
             self.last[scope] = (self.clock() + 600, choice)
 
-    async def once(self, scope, call, perform):
+    async def once(self, scope, call, perform, args=()):
         now = self.clock()
         for records in (self.last, self.done):
             for key, (expiry, _) in list(records.items()):
@@ -43,7 +48,7 @@ class Conversation:
                     del records[key]
         if not call:
             return await perform()
-        key = scope, call
+        key = scope, call, args
         if key in self.done:
             return self.done[key][1]
         if key in self.pending:

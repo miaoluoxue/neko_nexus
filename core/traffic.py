@@ -10,6 +10,17 @@ SECRET = re.compile(r'authorization|password|secret|token|cookie|api[_-]?key|bea
 PRIVATE = re.compile(r'@|\d{7,}|[\x00-\x1f\x7f]|://|[\\]|(?:\d{1,3}\.){3}\d{1,3}')
 
 
+def sensitive_name(name):
+    return not isinstance(name, str) or bool(re.search(
+        r'password|secret|token|cookie|authorization|apikey|(?:^|[_-])(?:key|auth|pwd|sid|session)(?:$|[_-])', name, re.I))
+
+
+def valid_host(host):
+    return (isinstance(host, str) and len(host) <= 253 and
+            bool(re.fullmatch(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}', host)) and
+            not host.endswith(('.local', '.localhost', '.internal', '.invalid')))
+
+
 def unique(pairs):
     if len(dict(pairs)) != len(pairs):
         raise ValueError('字段重复')
@@ -27,7 +38,7 @@ def policy():
         ip = ipaddress.ip_address(value['expected'])
         if not isinstance(value['expected'], str) or not ip.is_global or ip.is_multicast or ip.is_reserved or '%' in value['expected']:
             raise ValueError
-        if not re.fullmatch(r'(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}', probe) or probe.endswith(('.local','.localhost','.internal','.invalid')):
+        if not valid_host(probe):
             raise ValueError
         inputs = value.get('inputs', {})
         if set(value) - {'probe','expected','inputs'} or not isinstance(inputs, dict):
@@ -47,19 +58,21 @@ def revision():
         return 'offline'
 
 
-def outbound(path, params):
+def outbound(path, params, fixed=False, media=False):
     if not path.startswith('/') or path.startswith('//') or len(path) > 2048 or not path.isascii():
         raise ValueError('路径无效')
     parts = urlsplit(path)
     if parts.fragment or parts.netloc or '..' in unquote(parts.path):
         raise ValueError('路径无效')
-    values = [unquote(path)]
+    route = unquote(parts.path)
+    if SECRET.search(route) or re.search(r'[\x00-\x1f\x7f%\\]|://', route) or (not media and PRIVATE.search(route)):
+        raise ValueError('资源路径无效')
     for key, value in [*params.items(), *parse_qsl(parts.query, keep_blank_values=True)]:
-        if key.lower() in ('key','auth','session','sid','pwd'):
+        if sensitive_name(key) or PRIVATE.search(key):
             raise ValueError('不允许凭据')
-        values.extend((key, str(value)))
-    for value in values:
-        if SECRET.search(value) or PRIVATE.search(value) or '%' in value:
+        value = str(value)
+        code = fixed and re.fullmatch(r'[0-9]{7,10}', value)
+        if SECRET.search(value) or '%' in value or (not code and PRIVATE.search(value)):
             raise ValueError('外发内容未通过检查')
 
 

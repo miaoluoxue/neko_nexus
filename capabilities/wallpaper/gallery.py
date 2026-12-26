@@ -1,6 +1,7 @@
 import asyncio
+import time
 
-from ...adapters.chat import deliver
+from ...adapters.chat import DEADLINE, deliver, remaining
 from ...core.registry import available
 from ...core import security
 from ...sandbox import channel
@@ -26,18 +27,25 @@ async def share_batch(push, theme, shape, target, count):
 
 
 async def collect(push, theme, shape, target, count):
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + 12
+    token = DEADLINE.set(time.monotonic() + 12)
+    try:
+        return await _collect(push, theme, shape, target, count)
+    finally:
+        DEADLINE.reset(token)
+
+
+async def _collect(push, theme, shape, target, count):
     found = {}
     budget = 5 * 1024 * 1024
     failure = 'invalid_image'
     for _ in range(count + int(count > 1)):
         try:
-            remaining = deadline - loop.time()
-            key, image = await asyncio.wait_for(asyncio.to_thread(resolve, theme, shape), remaining)
+            timeout = remaining()
+            if timeout <= 0:
+                return 'fetch_failed', 0
+            key, image = await asyncio.wait_for(asyncio.to_thread(resolve, theme, shape), timeout)
         except asyncio.TimeoutError:
-            failure = 'fetch_failed'
-            break
+            return 'fetch_failed', 0
         if image is None:
             failure = key
             break

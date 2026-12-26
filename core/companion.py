@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from ..sandbox.decoder import decode
+
 SCENES = json.loads((Path(__file__).resolve().parents[1] / 'data/config/companion/scenes.json').read_text(encoding='utf8'))
 WEATHER = {'rain', 'weather', 'clothing'}
 LISTEN = '主人只想倾诉，先陪对方聊正在经历的事。不要查询、急着给方案或追问地点。'
@@ -33,42 +35,21 @@ def is_weather(row):
     return any(w in text for k in WEATHER for w in SCENES[k]['services'])
 
 
-def weather_facts(raw):
+def weather_facts(raw, plain=False):
+    if not isinstance(raw, str):
+        return ''
+    # 按配置复核，不从解析失败推断文本模式。
     try:
-        obj = json.loads(raw)
+        text = decode('weather_text' if plain else 'weather', raw.encode()).decode()
     except (ValueError, RecursionError):
-        return raw[:500] if any(unit in raw for unit in ('雨','晴','雪','℃','°C','度','阴','云')) else ''
-    if not isinstance(obj, dict) or obj.get('error'):
         return ''
-    data = obj.get('data', obj)
-    if not isinstance(data, dict):
-        return ''
-    keys = ('city','date','time','weather','condition','temperature_c','temp_c','low_c','high_c',
-            'rain_probability_pct','城市','日期','时间','天气','气温','最低温','最高温','降水概率')
-    facts = {k: data[k] for k in keys if type(data.get(k)) in (str,int,float) and len(str(data[k])) <= 64}
-    for prefix in ('daily', 'hourly'):
-        series = data.get(prefix)
-        if not isinstance(series, dict) or not isinstance(series.get('time'), list):
-            continue
-        allowed = ('temperature_2m_min','temperature_2m_max','temperature_2m','precipitation_probability_max','precipitation_probability')
-        units = data.get(prefix + '_units', {})
-        if not isinstance(units, dict):
-            continue
-        count = 3 if prefix == 'daily' else 12
-        for key in allowed:
-            values = series.get(key)
-            if not isinstance(values,list) or len(values) != len(series['time']) or units.get(key) not in ('°C','°F','%'):
-                continue
-            facts.setdefault(prefix, {'time': series['time'][:count]})[key + units[key]] = values[:count]
-    if not set(facts).difference({'time','date','city','城市','时间','日期'}):
-        return ''
-    return json.dumps(facts, ensure_ascii=False)[:1800]
+    return '' if text == '{}' else text
 
 
 def response(row, result, scene):
     focus = '先回应主人这轮真正关心的事，使用当前角色的语气，不念字段、不复述工具说明，不必每次反问。'
     if is_weather(row):
-        result = weather_facts(result)
+        result = weather_facts(result, row.get('kind') == 'text' and not row.get('field'))
         if not result:
             return '天气资料不够明确，不能据此判断。接着聊出行计划，不虚构天气。'
         focus += SCENES[scene if scene in WEATHER else 'weather']['focus']

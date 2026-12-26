@@ -1,10 +1,12 @@
 import argparse
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,13 +22,36 @@ def execute(image, payload):
             '--memory=384m', '--memory-swap=384m', '--cpus=1', '--log-driver=none', '-i',
             '--entrypoint=python', image, '-I', '-B', '-c', script]
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        completed = False
         try:
             out, _ = proc.communicate(payload, timeout=6)
+        except (subprocess.TimeoutExpired, OSError):
+            return b''
+        else:
+            completed = True
             return out if not proc.returncode and len(out) <= 5242880 else b''
         finally:
-            if proc.poll() is None:
-                proc.kill()
-                subprocess.run(['docker', 'rm', '-f', name], timeout=4, stdout=subprocess.DEVNULL)
+            # 客户端退出与容器退出不同步，异常时仍按本任务名称清理。
+            if not completed:
+                with suppress(OSError):
+                    proc.kill()
+                with suppress(OSError, subprocess.TimeoutExpired):
+                    subprocess.run(['docker', 'rm', '-f', name], timeout=4,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def heartbeat(stop, token):
+    delay = .45
+    while not stop.wait(delay):
+        try:
+            with channel.queue() as db:
+                db.execute('UPDATE live SET beat=? WHERE token=?', (time.time(), token))
+        except sqlite3.OperationalError as exc:
+            if not any(word in str(exc).lower() for word in ('locked', 'busy')):
+                raise
+            delay = .05
+        else:
+            delay = .45
 
 
 def serve(port, image):
@@ -52,12 +77,7 @@ def serve(port, image):
         db.execute('INSERT INTO live VALUES (?,?,?)', (token,port,time.time()))
     stop = threading.Event()
 
-    def heartbeat():
-        while not stop.wait(.45):
-            with channel.queue() as db:
-                db.execute('UPDATE live SET beat=? WHERE token=?', (time.time(),token))
-
-    threading.Thread(target=heartbeat,daemon=True).start()
+    threading.Thread(target=heartbeat, args=(stop, token), daemon=True).start()
     print('控制器已就绪，出口 IP 未验证。按 Ctrl+C 停止。')
     try:
         while channel.session()[0] == token:
