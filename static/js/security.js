@@ -13,6 +13,9 @@ function reviewSource(r){
  if(r.permit!=='blocked')box.append(button('撤销本机许可',()=>sync({action:'revoke',id:r.id}),'danger'));
 }
 function securityPage(root){
+ const status=node('div','pad');
+ status.append(node('strong','',state.controller?'控制器有心跳':'控制器未就绪'),node('p','',state.policyReady?'本地策略已加载，不代表出口已验证。每次请求前单独核验。':'缺少有效出口策略，禁止联网。请查看 docs/traffic.md。'),node('small','','独立验证命令：python -I tools/check_egress.py'));
+ root.append(status);
  for(const r of state.rows){const line=node('article'),info=node('div','grow');info.append(node('strong','',title(r)),node('small','',r.id+' · '+r.host));line.append(info,node('span',r.permit==='blocked'?'danger':'badge',permitNames[r.permit]),button('核对权限',()=>reviewSource(r)));root.append(line)}
  root.append(node('h2','','近期权限记录 · UTC'));
  for(const [time,id,hash,scope,decision] of state.audit){const line=node('article');line.append(node('small','',time),node('strong','grow',id),node('small','',hash),permitNames[scope]||scope,decision);root.append(line)}

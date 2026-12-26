@@ -1,5 +1,8 @@
 import json
 import ssl
+import ipaddress
+import secrets
+from ..core import traffic
 from http.client import HTTPSConnection
 from urllib.parse import urlencode, urlsplit
 
@@ -16,7 +19,29 @@ def connection(host):
     return conn, token
 
 
-def send(host, path, method, params, limit, redirects=False):
+def verify_exit():
+    policy = traffic.policy()
+    nonce = secrets.token_hex(16)
+    conn, token = connection(policy['probe'])
+    try:
+        conn.request('GET', '/nexus-ip?nonce=' + nonce, headers={'Cache-Control': 'no-store'})
+        body = traffic.inbound(conn.getresponse(), 512, 'json')
+        info = json.loads(body, object_pairs_hook=traffic.unique)
+        if not isinstance(info, dict) or set(info) != {'ip', 'nonce'} or info['nonce'] != nonce:
+            raise ConnectionError('出口响应无效')
+        if not isinstance(info['ip'], str) or ipaddress.ip_address(info['ip']) != ipaddress.ip_address(policy['expected']):
+            raise ConnectionError('出口地址不符')
+        if channel.session()[0] != token or policy != traffic.policy():
+            raise ConnectionError('出口配置变化')
+        return token
+    finally:
+        conn.close()
+
+
+def send(host, path, method, params, limit, redirects=False, kind='text'):
+    traffic.outbound(path, params)
+    revision = traffic.revision()
+    verified = verify_exit()
     body = None
     headers = {'Accept-Encoding': 'identity'}
     if method == 'GET' and params:
@@ -26,20 +51,18 @@ def send(host, path, method, params, limit, redirects=False):
         headers['Content-Type'] = 'application/json'
     conn, token = connection(host)
     try:
+        if token != verified:
+            raise ConnectionError('隧道已切换')
         conn.connect()
-        if channel.session()[0] != token:
-            raise ConnectionError('控制器已停止')
+        if channel.session()[0] != token or revision == 'offline' or traffic.revision() != revision:
+            raise ConnectionError('控制器或策略已变更')
         conn.request(method, path, body, headers)
         response = conn.getresponse()
         if redirects and response.status in (301, 302, 303, 307, 308):
             return response.getheader('Location') or '', b''
-        if response.status != 200:
-            raise ValueError('接口未返回成功响应')
-        data = response.read(limit + 1)
-        if not data or len(data) > limit:
-            raise ValueError('响应为空或超限')
-        if channel.session()[0] != token:
-            raise ConnectionError('控制器已停止')
+        data = traffic.inbound(response, limit, 'wallpaper' if redirects else kind)
+        if channel.session()[0] != token or revision == 'offline' or traffic.revision() != revision:
+            raise ConnectionError('控制器或策略已变更')
         return ('', data) if redirects else data
     finally:
         conn.close()
@@ -50,12 +73,16 @@ def execute(row, host, value, check):
     if row['input']:
         if not isinstance(value, str) or not value.strip() or len(value) > 500:
             raise ValueError('缺少输入或输入过长')
+        choices = traffic.policy().get('inputs', {}).get(row['id'], [])
+        if value.strip() not in choices:
+            raise PermissionError('动态输入未获许可')
         params[row['input']] = value.strip()
     kind = row['kind']
     if kind in ('video', 'link'):
         raise ValueError('隔离模式不交付外链')
     check()
-    raw = send(host, row['path'], row['method'], params, 8388608 if kind == 'image' else 262144)
+    expected = 'json' if row['field'] else kind
+    raw = send(host, row['path'], row['method'], params, 8388608 if expected == 'image' else 262144, kind=expected)
     if kind == 'image' and not row['field']:
         return raw
     field = row['field'].split('.') if row['field'] else ()
@@ -66,4 +93,4 @@ def execute(row, host, value, check):
     if parts.scheme != 'https' or parts.netloc != host:
         raise ValueError('图片必须来自同一平台')
     check()
-    return send(host, (parts.path or '/') + ('?' + parts.query if parts.query else ''), 'GET', {}, 8388608)
+    return send(host, (parts.path or '/') + ('?' + parts.query if parts.query else ''), 'GET', {}, 8388608, kind='image')

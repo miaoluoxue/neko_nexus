@@ -4,12 +4,13 @@ import sqlite3
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
+from . import traffic
 
 DB = Path(__file__).resolve().parents[1] / 'data/user/security/reviews.sqlite3'
 
 
 def fingerprint(source, host=''):
-    details = ['policy-2', host, source if isinstance(source, dict) else asdict(source)]
+    details = ['policy-3', traffic.revision(), host, source if isinstance(source, dict) else asdict(source)]
     raw = json.dumps(details, sort_keys=True, allow_nan=False).encode()
     return hashlib.sha256(raw).hexdigest()
 

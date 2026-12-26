@@ -5,7 +5,8 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 
-from . import registry as reg, integrations as api, categories as cat, security
+from . import registry as reg, integrations as api, categories as cat, security, traffic
+from ..sandbox import channel
 
 LOCK = Lock()
 
@@ -28,7 +29,12 @@ def snapshot():
         row['permit'] = permits.get((row['id'], row['digest']), 'blocked')
         row['category'] = cat.group(data, row['id'], row.get('kind', 'image'))
         row['chat'] = row['id'] not in data.get('no_chat', [])
-    return dict(audit=audit, categories=cat.names(data), presets=list(cat.PRESETS['names']),
+    try:
+        channel.session()
+        controller = True
+    except ConnectionError:
+        controller = False
+    return dict(controller=controller, policyReady=traffic.revision() != 'offline', audit=audit, categories=cat.names(data), presets=list(cat.PRESETS['names']),
                 defaultCategory=data.get('default_category', 'other'), defaultPlatform=data.get('default_platform', ''),
                 blockedCategories=data.get('disabled_categories', []), platforms=api.platforms(data), fixed=list({s.provider for s in reg.SOURCES}), events=api.events(),
                 revision=revision, rows=rows, enabled=data['enabled'], disabled=data.get('disabled_providers', []))

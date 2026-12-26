@@ -4,7 +4,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from core import management, security
+from types import ModuleType
+package = ModuleType('nexus_local')
+package.__path__ = [sys.path[0]]
+sys.modules['nexus_local'] = package
+from nexus_local.core import management, security
 
 
 def main():

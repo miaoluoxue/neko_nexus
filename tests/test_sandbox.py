@@ -13,7 +13,8 @@ class Sandbox(unittest.TestCase):
             self.assertEqual(client.call_args.args, ('127.0.0.1', 9876))
             client.return_value.set_tunnel.assert_called_once_with('api.example.org', port=443)
 
-    def test_no_retry(self):
+    @patch.object(network, 'verify_exit', return_value='test')
+    def test_no_retry(self, verify):
         with patch.object(channel, 'session', return_value=('test', 9876)), patch.object(network, 'HTTPSConnection') as client:
             client.return_value.connect.side_effect = ConnectionRefusedError()
             with self.assertRaises(ConnectionRefusedError):
