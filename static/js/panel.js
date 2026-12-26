@@ -88,6 +88,18 @@ function render(){if(!state)return;const root=$('page');root.replaceChildren();$
 for(const [k,v] of Object.entries(labels))$('kindFilter').add(new Option(v,k));
 $('kindFilter').onchange=render;
 $('dialog').onclose=()=>{$('form').oninput=null};$('close').onclick=()=>$('dialog').close();$('master').onchange=()=>{const value=$('master').checked;$('master').checked=state.enabled;sync({action:'global',value})};$('refresh').onclick=()=>sync();$('search').oninput=render;$('scope').onchange=render;
+const skinNames=['glass','blueprint','candy','retro','diner','deepsea','swiss','postal','ink','anime','guofeng'];
+function useSkin(name){
+ const skin=skinNames.includes(name)?name:'glass';
+ document.documentElement.dataset.skin=skin;
+ if($('skin'))$('skin').value=skin;
+ try{localStorage.setItem('neko-nexus-skin',skin)}catch{}
+}
+if($('skin'))$('skin').onchange=()=>useSkin($('skin').value);
+let savedSkin='glass';
+try{savedSkin=localStorage.getItem('neko-nexus-skin')||'glass'}catch{}
+try{const q=new URLSearchParams(location.search).get('skin');if(q)savedSkin=q}catch{}
+useSkin(savedSkin);
 function theme(dark){
  document.documentElement.dataset.theme=dark?'dark':'light';
  $('appearance').replaceChildren(icon(dark?'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0':'M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z'));
