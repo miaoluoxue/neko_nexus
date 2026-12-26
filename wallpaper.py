@@ -31,7 +31,7 @@ def allowed(path=SETTINGS):
         data = json.loads(path.read_text(encoding='utf-8-sig'))
     except FileNotFoundError:
         return {s.key for s in SOURCES}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return set()
     if not isinstance(data, dict) or data.get('enabled') is not True:
         return set()
@@ -96,10 +96,9 @@ def normalize(raw, shape):
 
 
 def resolve(theme, shape, get=request, config=SETTINGS):
-    active = allowed(config)
     failure = 'unavailable'
     for source in SOURCES:
-        if source.key not in active or theme != source.theme or shape not in ('any', source.shape):
+        if source.key not in allowed(config) or theme != source.theme or shape not in ('any', source.shape):
             continue
         try:
             raw = fetch(source, get)

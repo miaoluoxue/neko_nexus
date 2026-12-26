@@ -27,18 +27,22 @@ class NekoNexusPlugin(NekoPluginBase):
         }, 'additionalProperties': False}, llm_result_fields=['summary'],
     )
     async def share_wallpaper(self, theme='anime', shape='any', **_):
+        ctx = getattr(self, 'ctx', None)
+        target = getattr(ctx, '_current_lanlan', None) or getattr(
+            getattr(ctx, '_host_ctx', None), '_current_lanlan', None)
         try:
             status, image = await asyncio.wait_for(asyncio.to_thread(resolve, theme, shape), 12)
         except asyncio.TimeoutError:
             status, image = 'fetch_failed', None
         if image is not None:
             # 发送前复查开关，避免等待期间被禁用。
-            status = await self._deliver(image) if status in allowed() else 'unavailable'
+            status = await self._deliver(image, target) if status in allowed() else 'unavailable'
         return Ok({'status': status, 'summary': MESSAGES[status]})
 
-    async def _deliver(self, image):
+    async def _deliver(self, image, target):
         try:
-            result = self.push_message(source='neko_nexus', visibility=['chat'], ai_behavior='blind',
+            result = self.push_message(source='neko_nexus', target_lanlan=target,
+                                       visibility=['chat'], ai_behavior='blind',
                                        parts=[{'type': 'image', 'data': image, 'mime': 'image/jpeg'}])
             if inspect.isawaitable(result):
                 result = await result
