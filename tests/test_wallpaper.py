@@ -137,3 +137,31 @@ class Followup(unittest.IsolatedAsyncioTestCase):
         ctx = {'channel': 'group'}
         await self.ask(_ctx=ctx)
         self.assertEqual((await self.ask(again=True, _ctx=ctx))['status'], 'no_history')
+
+
+class Gallery(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.plugin = app.NekoNexusPlugin()
+        self.plugin.push_message = Mock(return_value={'submitted': True})
+
+    async def test_invalid_count(self):
+        with patch.object(app, 'resolve') as get:
+            for n in (0, True, '3', 5):
+                self.assertEqual((await self.plugin.share_wallpaper(count=n))['status'], 'invalid_count')
+            get.assert_not_called()
+
+    async def test_order_and_replay(self):
+        data = [('a', b'1'), ('a', b'1'), ('b', b'2')]
+        with patch.object(app, 'resolve', side_effect=data), patch.object(app, 'allowed', return_value={'a', 'b'}):
+            for _ in range(2):
+                result = await self.plugin.share_wallpaper(count=2, _ctx={'run_id': 'one'})
+                self.assertEqual(result['submitted_count'], 2)
+        self.plugin.push_message.assert_called_once()
+        self.assertEqual([p['data'] for p in self.plugin.push_message.call_args.kwargs['parts']], [b'1', b'2'])
+
+    async def test_partial(self):
+        data = [('a', b'1'), ('b', b'2'), ('fetch_failed', None)]
+        with patch.object(app, 'resolve', side_effect=data), patch.object(app, 'allowed', return_value={'b'}):
+            result = await self.plugin.share_wallpaper(count=3)
+        self.assertEqual(result['submitted_count'], 1)
+        self.assertEqual(self.plugin.push_message.call_args.kwargs['parts'][0]['data'], b'2')

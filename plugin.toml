@@ -4,7 +4,7 @@ type = "plugin"
 name = "猫枢 · Neko Nexus"
 description = "在聊天中为猫娘提供随机二次元壁纸与萌系壁纸分享能力，不用于自拍。"
 keywords = ["壁纸", "二次元图片", "萌系插画"]
-version = "0.3.0"
+version = "0.4.0"
 entry = "plugin.plugins.neko_nexus:NekoNexusPlugin"
 
 [plugin.author]
