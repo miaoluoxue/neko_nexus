@@ -1,43 +1,10 @@
-import json
-from dataclasses import dataclass
 from http.client import HTTPException
 from io import BytesIO
-from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from .transport import LIMIT, download, request
-
-
-@dataclass(frozen=True)
-class Source:
-    key: str
-    theme: str
-    shape: str
-    url: str
-    field: tuple[str, ...] = ()
-    hosts: tuple[str, ...] = ('t.alcy.cc', 'img.alcy.cc')
-
-
-SOURCES = (
-    Source('alcy_pc', 'anime', 'landscape', 'https://t.alcy.cc/pc'),
-    Source('alcy_mp', 'anime', 'portrait', 'https://t.alcy.cc/mp'),
-    Source('alcy_moe', 'moe', 'landscape', 'https://t.alcy.cc/moe'),
-)
-SETTINGS = Path(__file__).with_name('settings.json')
-
-
-def allowed(path=SETTINGS):
-    try:
-        data = json.loads(path.read_text(encoding='utf-8-sig'))
-    except FileNotFoundError:
-        return {s.key for s in SOURCES}
-    except (OSError, ValueError, RecursionError):
-        return set()
-    if not isinstance(data, dict) or data.get('enabled') is not True:
-        return set()
-    keys = data.get('sources')
-    return {k for k in keys if isinstance(k, str)} if isinstance(keys, list) else set()
+from .registry import SETTINGS, SOURCES, allowed
+from .transport import download, request
 
 
 def fetch(source, get=request):

@@ -1,0 +1,9 @@
+{
+  "provider": "alcy",
+  "hosts": ["t.alcy.cc", "img.alcy.cc"],
+  "sources": [
+    {"id":"alcy_pc", "theme":"anime", "shape":"landscape", "path":"/pc"},
+    {"id":"alcy_mp", "theme":"anime", "shape":"portrait", "path":"/mp"},
+    {"id":"alcy_moe", "theme":"moe", "shape":"landscape", "path":"/moe"}
+  ]
+}

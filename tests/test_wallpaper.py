@@ -52,10 +52,10 @@ class Sources(unittest.TestCase):
 
     def test_budget(self):
         with self.assertRaises(ValueError):
-            w.fetch(w.SOURCES[0], lambda url: ('', b'x' * (w.LIMIT + 1)))
+            w.fetch(w.SOURCES[0], lambda url: ('', b'x' * (app.transport.LIMIT + 1)))
 
     def test_json(self):
-        source = w.Source('test', 'anime', 'portrait', w.SOURCES[1].url, ('data', 'url'))
+        source = app.registry.Source('test', 'anime', 'portrait', w.SOURCES[1].url, ('data', 'url'), ('t.alcy.cc',))
         get = Mock(side_effect=[('', b'{"data":{"url":"/img"}}'), ('', sample())])
         self.assertEqual(w.fetch(source, get), sample())
         get.assert_called_with('https://t.alcy.cc/img')
