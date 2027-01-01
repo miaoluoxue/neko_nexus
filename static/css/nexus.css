@@ -278,6 +278,12 @@ dialog:has(.steps) form{gap:0;margin-top:12px}
 .steps{padding:18px 22px;overflow:auto;max-height:calc(94dvh - 250px);min-height:min(280px,44dvh)}
 .steps fieldset{gap:15px}
 .steps .line{align-items:end}
+#docImport{min-width:0}
+#docPreview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
+#docImport textarea{width:100%;margin:8px 0}
+.docParam{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center}
+.docParam>*{min-width:0}
+@media(max-width:560px){.docParam{grid-template-columns:1fr}}
 #cardForm{display:grid;gap:12px;min-width:0}
 #columns .line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,40%) auto;align-items:center;margin-bottom:8px}
 #columns label{overflow-wrap:anywhere;min-width:0}

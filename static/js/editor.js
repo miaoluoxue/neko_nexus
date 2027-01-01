@@ -50,6 +50,14 @@ function edit(row={},copy=false){
  <div id="progress"></div>
  <div class="steps">
  <fieldset id="stage0">
+  <details id="docImport" class="paste">
+   <summary>智能导入 API 文档</summary>
+   <small>复制一个接口的脱敏文档：请求地址、示例、参数表和 JSON 示例。仅本页分析，不联网。请勿粘贴密钥。</small>
+   <textarea id="docText" rows="6" spellcheck="false" maxlength="262144" placeholder="请求地址 https://api.example.org/news&#10;请求示例 https://api.example.org/news?count=10&#10;请求方式 GET&#10;返回格式 JSON"></textarea>
+   <button id="docRead" type="button">识别文档</button>
+   <div id="docPreview"></div><p id="docError" class="danger" role="alert"></p>
+  </details>
+  <small id="docStatus" role="status"></small>
   <label>接口名称<input id="apiName" maxlength="80" placeholder="如 城市天气、每日插画" required></label>
   <div><div class="caption">用途分类</div><div class="choices" id="categories"></div></div>
   <label id="customName" hidden>新分类名称<input id="newCategory" maxlength="24" placeholder="输入自定义分类名称"></label>
@@ -97,7 +105,8 @@ function edit(row={},copy=false){
  }
  choices('categories',{...state.categories,new:'＋ 自定义'},cat,id=>{cat=id;$('customName').hidden=id!=='new';if(id==='new')$('newCategory').focus()});
  $('imageMode').value=row.field?'json':'raw';
- const cardConfig=setupCards(row);
+ const descriptions=new Map();
+ const cardConfig=setupCards(row,descriptions);
  function kindChanged(id){
   kind=id;
   const media=kind==='image'||kind==='video';
@@ -138,12 +147,38 @@ function edit(row={},copy=false){
  fill(row.query||{});$('addParam').onclick=()=>parameter();
  function parse(){
   const info=splitAddress(read('urlBox'));
+  applySite(info);
+ }
+ function applySite(info){
   const match=Object.keys(state.platforms).find(k=>state.platforms[k]===info.host);
   $('provider').value=match||'+';
   if(!match){$('host').value=info.host;$('platformKey').value='site_'+info.host.replace(/[^a-z0-9]/g,'_').slice(0,50)}
   $('path').value=info.path;fill(info.query);updateHost();$('urlBox').value='';$('err').textContent='';$('urlBox').placeholder='已识别 '+info.host+info.path;
  }
  $('parseUrl').onclick=()=>{try{parse()}catch(e){$('err').textContent=e.message}};
+ setupImport((doc,query,input,type,out)=>{
+  if(doc.site)applySite(doc.site);
+  else if(read('urlBox'))parse();
+  if(doc.method)$('method').value=doc.method;
+  if(doc.name&&!read('apiName'))$('apiName').value=doc.name;
+  if(doc.site||doc.requests.length){
+   fill(query);$('input').value=input;
+  }
+  descriptions.clear();
+  for(const item of doc.outputs)descriptions.set(item.key,item.desc);
+  if(type!=='manual'){
+   $('field').value=out?.path||out?.key||'';
+   $('imageMode').value=out?'json':'raw';
+   if(type==='card'){
+    $('cardSample').value=doc.sample;
+    $('detect').click();
+   }
+   kindChanged(type==='field'?'text':type);
+   choices('types',labels,kind,kindChanged);
+  }
+  address();
+  $('docStatus').textContent='已应用草稿 · '+$('address').textContent+' · '+labels[kind]+'。请核对名称、分类及后续配置，尚未保存。';
+ });
  function params(){
   const q=Object.create(null);
   for(const line of $('params').children){const [k,t,v]=line.children;const key=k.value.trim();if(!key&&!v.value)continue;

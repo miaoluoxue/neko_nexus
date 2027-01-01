@@ -29,7 +29,7 @@ function cardArrays(raw){
  return lists;
 }
 
-function setupCards(row){
+function setupCards(row,descriptions){
  const select=$('arrayPath'), box=$('columns'), limit=$('cardLimit'), preview=$('cardPreview');
  let lists=new Map();
  limit.value=row.limit??10;
@@ -69,7 +69,11 @@ function setupCards(row){
    const old=saved.find(c=>c.path===path);
    check.type='checkbox';check.value=path;check.checked=saved.length?!!old:defaults.includes(path);
    label.append(check,path);
-   input.maxLength=12;input.placeholder='标签（可留空）';input.value=old?.label||'';
+   input.maxLength=12;input.placeholder='标签（可留空）';
+   input.value=old?.label??(descriptions.get(path.split('.').pop())||'').slice(0,12);
+   if(descriptions.has(path.split('.').pop())&&/^(image|img|pic|video|url|link|cover|src)$/i.test(path.split('.').pop())){
+    check.disabled=true;check.checked=false;input.disabled=true;label.title='媒体和外链不在列表图中加载';
+   }
    line.append(label,input,button('上移',()=>{if(line.previousElementSibling)box.insertBefore(line,line.previousElementSibling);update()}));
    box.append(line);
   }
