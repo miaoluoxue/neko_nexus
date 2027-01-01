@@ -34,6 +34,7 @@ class Reviews(unittest.IsolatedAsyncioTestCase):
     async def test_offline(self):
         with patch('socket.getaddrinfo',side_effect=AssertionError), patch('socket.create_connection',side_effect=AssertionError):
             result = await self.change('review',id='alcy_pc')
+            self.assertIsInstance(result['audit'][0], list)
             self.assertEqual(result['audit'][0][3],'manual')
             self.assertEqual(result['rows'][0]['permit'],'blocked')
             all_rows = await self.change('review_all')
@@ -46,7 +47,8 @@ class Reviews(unittest.IsolatedAsyncioTestCase):
         for op in ['service_add','service_edit']:
             result = await self.change(op,id='sample',row=row)
             item = next(x for x in result['rows'] if x['id']=='sample')
-            self.assertEqual(item['review']['result'],'需留意')
+            self.assertEqual(item['review']['result'],'高风险')
+            self.assertTrue(item['quarantine'])
             self.assertEqual(result['audit'][0][3],'auto')
             self.assertNotIn('sample_value', str(result['audit']))
             self.assertEqual(item['permit'],'blocked')
@@ -75,6 +77,17 @@ class Reviews(unittest.IsolatedAsyncioTestCase):
         row['digest']='changed'
         confirm=Mock(return_value=True)
         review.handle('session',lambda:state,confirm,lambda:True)
+        confirm.assert_not_called()
+        self.assertFalse(sec.report()[0])
+
+    def test_mode_change_cancels_pending_permit(self):
+        review.prepare('session')
+        state = mgr.snapshot()
+        state.update(controller=True, policyReady=True)
+        review.request(state['rows'][0], 'chat', 'session')
+        state['direct'] = True
+        confirm = Mock(return_value=True)
+        review.handle('session', lambda: state, confirm, lambda: True)
         confirm.assert_not_called()
         self.assertFalse(sec.report()[0])
 

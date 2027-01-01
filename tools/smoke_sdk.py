@@ -42,7 +42,7 @@ async def run(host, temp):
     html = panel.read_text(encoding='utf8')
     import re
     assets = re.findall(r'(?:src|href)="([^"]+)"', html)
-    check(assets and all((panel.parent / name).is_file() for name in assets), '面板资源')
+    check(assets and all((panel.parent / name.partition('?')[0]).is_file() for name in assets), '面板资源')
     metas = {meta.id: meta for fn in vars(cls).values() if (meta := getattr(fn, '__neko_event_meta__', None))}
     check(set(metas) == {'manage_sources','share_wallpaper','find_capability','invoke_capability'}, '四个真实入口元数据')
     check(metas['manage_sources'].metadata['agent_hidden'], '管理入口隐藏标记')
@@ -54,6 +54,12 @@ async def run(host, temp):
     check((await native['neko_nexus'](action='list'))['total'] == 0, '原生目录不暴露隔离来源')
     state = (await instance.manage_sources()).value
     check(state['rows'] and all(r['permit'] == 'blocked' for r in state['rows']), '默认隔离')
+    from plugin.core.zmq_transport import pack_rpc_payload, unpack_rpc_payload
+    reviewed = (await instance.manage_sources(revision=state['revision'], change={'action': 'review_all'})).value
+    reloaded = (await instance.manage_sources()).value
+    for payload in (reviewed, reloaded):
+        check(payload['audit'] and unpack_rpc_payload(pack_rpc_payload(payload)) == payload,
+              '含审查记录的面板结果通过宿主 MessagePack 往返')
     change = dict(action='global', value=False)
     saved = (await instance.manage_sources(revision=state['revision'], change=change)).value
     check(saved['enabled'] is False, '临时设置写入')
@@ -70,6 +76,10 @@ async def run(host, temp):
     check('没有可用来源' in (await instance.invoke_capability(capability='smoke')).value['summary'], '空能力拒绝调用')
     check((await instance.share_wallpaper()).value['status'] == 'offline', '控制器缺失时不发图')
     check((await instance.share_wallpaper(again=True)).value['status'] == 'no_history', '失败不写入会话')
+    switched = (await instance.manage_sources(revision=restored['revision'], change=dict(action='direct', value=True))).value
+    directory = await native['neko_nexus'](action='list')
+    check(switched['direct'] and directory['total'] and unpack_rpc_payload(pack_rpc_payload(directory)) == directory,
+          '开关模式下宿主能读取壁纸选项')
 
 
 if __name__ == '__main__':

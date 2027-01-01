@@ -2,27 +2,31 @@ import sqlite3
 import time
 import uuid
 
-from . import security, traffic
+from . import security, traffic, registry
 
 
-def inspect(row, policy):
+def inspect(row, policy, direct=False):
     problems, warnings = [], []
     hosts = row.get('hosts') or [row['host']]
     if not all(traffic.valid_host(h) for h in hosts):
         problems.append('包含非公开或无效域名，请更换平台。')
-    if row.get('kind') in ('video', 'link'):
-        problems.append('隔离模式不交付视频或外链，请更换返回类型。')
+    if row.get('kind') == 'link':
+        problems.append('暂不交付外链，请更换返回类型。')
+    if row.get('kind') == 'video':
+        warnings.append('视频由浏览器解码，未转码或审核画面。仅预览可信来源的 MP4，最多 3 MiB。')
+        if row.get('method') != 'GET':
+            problems.append('视频仅支持 GET 请求。')
     if row.get('method') == 'POST':
         warnings.append('POST 可能改变服务端数据，只允许只读查询。')
     if len(hosts) > 1:
         warnings.append('允许在多个已声明域名间取图，请留意访问范围。')
     try:
-        traffic.outbound(row['path'], row['query'], fixed=True, media=row.get('kind','image') == 'image')
+        traffic.outbound(row['path'], row['query'], fixed=True, media=row.get('kind','image') in ('image','video'))
     except ValueError:
         problems.append('路径或固定参数不符合外发规则，请移除凭据、隐私或异常路径。')
     if row.get('input'):
-        warnings.append('该接口会接收查询值，只能使用本机允许的值。')
-        if policy is not None:
+        warnings.append('服务商会收到查询值，请勿发送隐私信息。' if direct else '该接口会接收查询值，只能使用本机允许的值。')
+        if not direct and policy is not None:
             choices = policy.get('inputs', {}).get(row['id'], [])
             if not choices:
                 problems.append('该接口尚未配置允许发送的输入值。')
@@ -32,17 +36,18 @@ def inspect(row, policy):
                         traffic.outbound('/', {row['input']: value})
                 except ValueError:
                     problems.append('输入允许列表包含不符合外发规则的值。')
-    result = '阻止接入' if problems else '需留意' if warnings else '规则通过'
-    return dict(result=result, problems=problems, warnings=warnings)
+    high = registry.high_risk(row)
+    result = '阻止接入' if problems else '高风险' if high else '需留意' if warnings else '规则通过'
+    return dict(result=result, high=high, problems=problems, warnings=warnings)
 
 
-def annotate(rows):
+def annotate(rows, direct=False):
     try:
         policy = traffic.policy()
     except PermissionError:
         policy = None
     for row in rows:
-        row['review'] = inspect(row, policy)
+        row['review'] = inspect(row, policy, direct)
 
 
 def record(rows, scope):
@@ -63,7 +68,9 @@ def desktop_ready(token):
 
 
 def request(row, scope, token):
-    if scope not in ('test', 'chat', 'trial') or row['review']['problems'] or not desktop_ready(token):
+    if row.get('kind') == 'video' and scope != 'test':
+        raise ValueError('视频仅支持面板测试')
+    if scope not in ('test', 'chat', 'trial') or row.get('quarantine') or row['review']['problems'] or not desktop_ready(token):
         raise ValueError('未通过审查或本机确认窗口不可用。')
     with security.database() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -85,6 +92,12 @@ def prepare(token):
 
 
 def obstacle(row, state):
+    if row.get('kind') == 'video':
+        return '视频仅支持面板手动测试'
+    if row.get('quarantine'):
+        return '接口已隔离'
+    if state.get('direct'):
+        return '按开关使用时仅检查配置，需要实测请点击测试'
     if row['review']['problems']:
         return '配置存在拦截项'
     if row.get('method','GET') != 'GET' or row.get('input'):
@@ -121,8 +134,9 @@ def handle(token, snapshot, confirm, alive, observe=None):
         if scope not in ('test', 'chat', 'trial') or not alive() or time.time() >= expires:
             return None
         state = snapshot()
-        if state['controller'] and state['policyReady']:
-            row = next((r for r in state['rows'] if r['id'] == key and r['digest'] == digest and not r['review']['problems']), None)
+        if not state.get('direct') and state['controller'] and state['policyReady']:
+            row = next((r for r in state['rows'] if r['id'] == key and r['digest'] == digest
+                        and not r.get('quarantine') and not r['review']['problems']), None)
             if scope == 'trial' and row:
                 state['desktop'] = True
                 if obstacle(row,state):

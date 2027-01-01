@@ -67,7 +67,8 @@ function edit(row={},copy=false){
  </fieldset>
  <fieldset id="stage2" hidden>
   <div><div class="caption">交付给猫娘的内容</div><div class="choices" id="types"></div></div>
-  <label>JSON 字段路径<input id="field" placeholder="如 data.items.0.title；直返时留空"></label><small id="delivery"></small>
+  <label id="imageModeLabel" hidden>图片返回方式<select id="imageMode"><option value="raw">直接返回图片（含随机图）</option><option value="json">JSON 中的图片地址</option></select></label>
+  <label id="fieldLabel">JSON 字段路径<input id="field" placeholder="如 data.items.0.title；直返时留空"></label><small id="delivery"></small>
   <label>什么时候使用<input id="description" maxlength="180" placeholder="告诉猫娘适用场景、需要什么输入"></label>
   <label>主人平时怎么说<input id="aliases" placeholder="借书、找本书、查馆藏"></label>
   <small>用顿号或逗号分开，最多十个。仅供本地匹配，不会把这句话发给接口。</small>
@@ -82,12 +83,26 @@ function edit(row={},copy=false){
   $(where).replaceChildren();
   for(const [id,label] of Object.entries(items)){
    const b=button(label,()=>{select(id);choices(where,items,id,select)},id===current?'chosen':'');
-   if(where==='types'&&['video','link'].includes(id)){b.disabled=true;b.textContent+='（暂不支持）'}
+   if(where==='types'&&id==='link'){b.disabled=true;b.textContent+='（暂不支持）'}
    b.setAttribute('aria-pressed',String(id===current));$(where).append(b);
   }
  }
  choices('categories',{...state.categories,new:'＋ 自定义'},cat,id=>{cat=id;$('customName').hidden=id!=='new';if(id==='new')$('newCategory').focus()});
- function kindChanged(id){kind=id;$('delivery').textContent=({text:'纯文本由猫娘组织回复。',json:'留空时交付整个 JSON。',image:'直接返回图片，或从指定字段取同域图片。',video:'隔离模式不支持视频，请改选其他类型。',link:'隔离模式不支持外链，请改选其他类型。'})[kind]}
+ $('imageMode').value=row.field?'json':'raw';
+ function kindChanged(id){
+  kind=id;
+  const media=kind==='image'||kind==='video';
+  const raw=media&&$('imageMode').value==='raw';
+  $('imageModeLabel').hidden=!media;
+  $('imageModeLabel').firstChild.textContent=kind==='video'?'视频返回方式':'图片返回方式';
+  $('imageMode').options[0].textContent=kind==='video'?'直接返回 MP4（含随机视频）':'直接返回图片（含随机图）';
+  $('imageMode').options[1].textContent=kind==='video'?'JSON 中的视频地址':'JSON 中的图片地址';
+  $('fieldLabel').hidden=raw;
+  $('delivery').textContent=kind==='video'?(raw?'直接读取视频。':'填写同域 HTTPS 视频地址字段，例如 data.url。')+'仅限 GET、3 MiB 以内 MP4。默认隔离，确认风险后可在面板手动播放，不发到聊天。':
+   raw?'直接读取 JPEG、PNG 或 WebP。随机图通常使用 GET，无需聊天输入或 JSON 样本。':
+   ({text:'随机文字直接返回纯文本时留空。若接口返回 JSON，填写文字字段，例如 data.text。',json:'留空时交付整个 JSON。',image:'填写图片地址所在字段，例如 data.url。仅接受同域 HTTPS 地址。',link:'暂不支持外链。'})[kind];
+ }
+ $('imageMode').onchange=()=>kindChanged(kind);
  choices('types',labels,kind,kindChanged);kindChanged(kind);
  $('aliases').value=(row.aliases||[]).join('、');$('hint').value=row.hint||'';
  $('apiName').value=(row.name||'')+(copy?' 副本':'');$('id').value=code;$('id').disabled=existing;
@@ -145,10 +160,15 @@ function edit(row={},copy=false){
   if(read('provider')==='+'&&(!read('host')||!read('platformKey')))throw Error('请填写新平台编号和域名。');
   if(step===1){if(!read('path').startsWith('/'))throw Error('请求路径应以 / 开头。');params()}
   if(step<2)return show(step+1);
-  if(['video','link'].includes(kind))throw Error('请改选支持的交付类型。');
+  if(kind==='link')throw Error('请改选支持的交付类型。');
+  if(kind==='video'&&read('method')!=='GET')throw Error('请返回上一步，视频仅支持 GET。');
   const custom=read('provider')==='+';
   const r={id:read('id'),name:read('apiName'),kind,query:params(),priority:Number(read('priority')),provider:custom?read('platformKey'):read('provider')};
   for(const k of ['description','input','method','path','field','capability'])r[k]=read(k);
+  if(kind==='image'||kind==='video'){
+   if($('imageMode').value==='raw')r.field='';
+   else if(!r.field)throw Error('请填写 JSON 中媒体地址的字段路径，或选择直接返回。');
+  }
   const aliases=[...new Set(read('aliases').split(/[、，,]/).map(x=>x.trim()).filter(Boolean))];
   if(aliases.length)r.aliases=aliases;
   if(r.input&&read('hint'))r.hint=read('hint');

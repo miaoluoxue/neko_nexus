@@ -1,7 +1,8 @@
+import hashlib
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -178,6 +179,36 @@ def catalog(data, issues=None):
     return (*result, *SOURCES)
 
 
+def definition_id(source, host=''):
+    # 绑定接口定义，不把上级暂停或隔离出口变化算作接口变更。
+    row = source if isinstance(source, dict) else asdict(source)
+    return hashlib.sha256(json.dumps([host, row], sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def high_risk(row):
+    # POST 即使声称只读，也可能修改远端数据。
+    return row.get('method') == 'POST' or row.get('kind') == 'video'
+
+
+def quarantine_reason(data, key, row=None, definition=None):
+    manual = data.get('quarantined', [])
+    accepted = data.get('risk_accepted', {})
+    if not strings(manual) or not isinstance(accepted, dict):
+        return '隔离设置损坏，请恢复配置'
+    if key in manual:
+        return '用户手动隔离'
+    if row and high_risk(row) and (not definition or accepted.get(key) != definition):
+        return '高风险接口，需确认当前配置的风险'
+    return ''
+
+
+def matches_switch(data, key, definition):
+    if data.get('direct') is not True:
+        return True
+    bindings = data.get('direct_sources')
+    return isinstance(bindings, dict) and bindings.get(key) == definition
+
+
 def available(path=None, sources=None, chat=True):
     data = settings(path)
     if not data or not data['enabled']:
@@ -185,6 +216,8 @@ def available(path=None, sources=None, chat=True):
     pool = catalog(data) if sources is None else sources
     disabled = data.get('disabled_providers', [])
     return tuple(s for s in pool if s.key in data['sources'] and s.provider not in disabled
+                 and not quarantine_reason(data, s.key)
+                 and (data.get('direct') is not True or matches_switch(data, s.key, definition_id(s)))
                  and categories.enabled(data, s.key)
                  and (not chat or s.key not in data.get('no_chat', [])))
 

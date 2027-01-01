@@ -99,7 +99,36 @@ def weather_json(obj):
     return '{}'
 
 
+def check_mp4(raw):
+    # 只检查容器和视频轨，解码交给用户点击播放后的浏览器。
+    if not 24 <= len(raw) <= 3 * 1024 * 1024 or raw[4:8] != b'ftyp':
+        raise ValueError('视频格式或长度无效')
+    count = 0
+
+    def boxes(start, end):
+        nonlocal count
+        while start < end:
+            count += 1
+            size = int.from_bytes(raw[start:start+4], 'big')
+            if count > 4096 or size < 8 or start + size > end:
+                raise ValueError('视频容器结构异常')
+            yield raw[start+4:start+8], start+8, start+size
+            start += size
+
+    root = list(boxes(0, len(raw)))
+    if not any(k == b'mdat' and end > pos for k, pos, end in root):
+        raise ValueError('缺少视频数据')
+    level = root
+    for kind in (b'moov', b'trak', b'mdia'):
+        level = [child for k, pos, end in level if k == kind for child in boxes(pos, end)]
+    if not any(k == b'hdlr' and end-pos >= 12 and raw[pos+8:pos+12] == b'vide' for k, pos, end in level):
+        raise ValueError('缺少视频轨')
+
+
 def decode(mode, raw, field=(), shape='any'):
+    if mode == 'video':
+        check_mp4(raw)
+        return b'mp4'
     if mode in ('image', 'preview'):
         from PIL import Image, ImageOps
         with Image.open(BytesIO(raw), formats=['JPEG', 'PNG', 'WEBP']) as image:

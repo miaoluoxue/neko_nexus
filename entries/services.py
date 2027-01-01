@@ -5,7 +5,7 @@ import time
 
 from ..core import discovery
 from ..core import integrations as api, registry as reg, security, companion
-from ..adapters.public_api import execute, EXPIRES
+from ..adapters.public_api import execute, EXPIRES, GUARD
 from ..sandbox import channel
 from ..adapters.chat import deliver, DEADLINE
 from ..capabilities.wallpaper.service import normalize
@@ -22,13 +22,22 @@ def adapt(row, host, value, test):
     def check():
         security.require(row['id'], digest, scope)
 
-    data = execute(row, host, value, check)
+    token = GUARD.set(check)
+    try:
+        data = execute(row, host, value, check)
+    finally:
+        GUARD.reset(token)
+    if row['kind'] == 'video':
+        if not test or channel.process('video', data) != 'mp4':
+            raise ValueError('视频校验失败')
+        return base64.b64encode(data).decode('ascii')
     if row['kind'] != 'image':
         return data
     image = normalize(data, 'any', test)
     return base64.b64encode(image).decode() if test else image
 
 
+@security.bind_mode
 async def invoke(name, value='', push=None, target=None, scene='general'):
     if scene == 'listen':
         return {'summary': companion.LISTEN}
@@ -57,10 +66,11 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
         status = '失败'
         try:
             host = api.platforms(data)[row['provider']]
-            bound = channel.BOUND.set(channel.session())
+            bound = channel.BOUND.set(None if channel.DIRECT.get() else channel.session())
             try:
                 result = await asyncio.wait_for(asyncio.to_thread(adapt, row, host, value, test), 12 - (stamp-start))
-                channel.session()
+                if not channel.DIRECT.get():
+                    channel.session()
             finally:
                 channel.BOUND.reset(bound)
             if not security.permitted(row['id'], security.fingerprint(row, host), 'test' if test else 'chat', False):
@@ -68,11 +78,17 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
             if row not in api.active(reg.settings(), not test):
                 break
             if row['kind'] == 'image' and not test:
-                status = await deliver(push, [result], target)
+                digest = security.fingerprint(row, host)
+
+                def still_allowed():
+                    return (row in api.active(reg.settings(), True)
+                            and security.permitted(row['id'], digest, 'chat', False))
+
+                status = await deliver(push, [result], target, still_allowed=still_allowed)
                 return {'summary': '图片已提交，请勿描述画面。' if status == 'submitted' else '未确认图片交付，不要重试。'}
             status = '成功'
             if test:
-                return {'image' if row['kind'] == 'image' else 'output': result}
+                return {row['kind'] if row['kind'] in ('image','video') else 'output': result}
             return {'summary': companion.response(row, result, scene)}
         except PermissionError as exc:
             logging.getLogger(__name__).warning('调用受限 id=%s type=%s', row['id'], type(exc).__name__)
@@ -83,7 +99,11 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
             continue
         except Exception as exc:
             logging.getLogger(__name__).warning('接口失败 id=%s type=%s', row['id'], type(exc).__name__)
+            if test and row['kind'] == 'video' and isinstance(exc, ValueError):
+                return {'error':'视频未通过检查。请确认返回 3 MiB 以内的 MP4、同域地址及正确的 JSON 字段。'}
             if isinstance(exc, (ConnectionError, TimeoutError)):
+                if channel.DIRECT.get():
+                    return {'error' if test else 'summary': '直连请求失败或超时，未取得结果。'}
                 return {'error' if test else 'summary': '隔离服务或网络不可用，未取得结果。'}
             if row['method'] == 'POST' or time.monotonic() - start >= 12:
                 break

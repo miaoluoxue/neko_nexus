@@ -5,8 +5,10 @@ import time
 import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
+from . import decoder
 
 BOUND = ContextVar('nexus_bound', default=None)
+DIRECT = ContextVar('nexus_direct', default=False)
 DB = Path(__file__).resolve().parents[1] / 'data/user/sandbox/queue.db'
 
 
@@ -33,6 +35,15 @@ def session():
 
 
 def process(mode, raw, field=(), shape='any'):
+    if DIRECT.get():
+        if len(raw) > 8388608:
+            raise ValueError('输入超限')
+        result = decoder.decode(mode, raw, field, shape)
+        if mode in ('image', 'preview'):
+            if len(result) > 5242880:
+                raise ValueError('图片过大')
+            return result
+        return result.decode()
     token, _ = session()
     key = uuid.uuid4().hex
     header = json.dumps(dict(mode=mode, field=field, shape=shape)).encode()

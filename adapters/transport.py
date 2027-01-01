@@ -8,7 +8,7 @@ LIMIT = 8 * 1024 * 1024
 def request(url):
     parts = urlsplit(url)
     path = (parts.path or '/') + ('?' + parts.query if parts.query else '')
-    return send(parts.hostname, path, 'GET', {}, LIMIT, redirects=True)
+    return send(parts.hostname, path, 'GET', {}, LIMIT, redirects=True, kind='wallpaper')
 
 
 def download(url, field, hosts, get=request):

@@ -36,6 +36,9 @@ class Panel(unittest.TestCase):
         self.assertNotIn(key, reg.allowed())
         self.change('source', key, value=True)
         self.change('edit', key, row=dict(row, path='/two'))
+        self.assertNotIn(key, reg.allowed())
+        self.change('source', key, value=True)
+        self.change('chat', key, value=True)
         app.core.security.decide(key, next(r['digest'] for r in manage.snapshot()['rows'] if r['id'] == key), 'chat')
         def get(url):
             self.assertEqual(url, 'https://t.alcy.cc/two')

@@ -39,7 +39,7 @@ def lookup(keyword):
         if r['kind'] in ('link', 'video'):
             continue
         digest = security.fingerprint(r, hosts[r['provider']])
-        if permits.get((r['id'], digest)) != 'chat':
+        if not security.switched(data) and permits.get((r['id'], digest)) != 'chat':
             continue
         code = r['capability']
         category = names.get(categories.group(data, r['id'], r['kind']), '')
@@ -54,7 +54,7 @@ def lookup(keyword):
         matches[code] = (rank, guide)
 
     variants = sorted({(s.theme, s.shape) for s in registry.available() if
-                       permits.get((s.key, security.fingerprint(s))) == 'chat'})
+                       security.switched(data) or permits.get((s.key, security.fingerprint(s))) == 'chat'})
     if variants:
         themes = {t: registry.THEMES[t] for t, _ in variants}
         aliases = ['壁纸','手机壁纸','桌面背景','随机图', *themes, *themes.values()]
@@ -66,7 +66,7 @@ def lookup(keyword):
             aliases.extend(['七濑胡桃','表情包'])
         rank, reason = score('随机图片', WALL, aliases, '图片素材', '', False)
         if rank:
-            matches[WALL] = rank, dict(name='随机图片', reason=reason, options=variants, themes=themes,
+            matches[WALL] = rank, dict(name='随机图片', reason=reason, options=list(map(list, variants)), themes=themes,
                                         usage='严格匹配主题和方向；无匹配时不要换其他主题。未指定方向用 any，头像用 square。不是自拍。')
     return {k: v[1] for k, v in sorted(matches.items(), key=lambda pair: (-pair[1][0], pair[0]))}
 

@@ -4,6 +4,7 @@ from ...sandbox import channel
 from ...core import security
 from ...core.registry import SOURCES as SOURCES, allowed, available
 from ...adapters.chat import remaining
+from ...adapters.public_api import GUARD
 from ...adapters.transport import download, request
 
 
@@ -17,7 +18,11 @@ def fetch(source, get=request, scope='chat'):
             raise TimeoutError
         return get(url)
 
-    return download(source.url, source.field, source.hosts, guarded)
+    token = GUARD.set(lambda: security.require(source.key, digest, scope))
+    try:
+        return download(source.url, source.field, source.hosts, guarded)
+    finally:
+        GUARD.reset(token)
 
 
 def normalize(raw, shape, preview=False):

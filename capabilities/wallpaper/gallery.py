@@ -12,7 +12,13 @@ def allowed():
     return {s.key for s in available() if security.permitted(s.key, security.fingerprint(s), 'chat', False)}
 
 
+@security.bind_mode
 async def share_batch(push, theme, shape, target, count):
+    if channel.DIRECT.get():
+        try:
+            return await collect(push, theme, shape, target, count)
+        except ConnectionError:
+            return 'fetch_failed', 0
     try:
         session = channel.session()
     except ConnectionError:
@@ -61,6 +67,8 @@ async def _collect(push, theme, shape, target, count):
     images = [data for data, key in found.items() if key in active]
     if not images:
         return 'unavailable', 0
-    channel.session()
-    status = await deliver(push, images, target)
+    if not channel.DIRECT.get():
+        channel.session()
+    selected = {found[image] for image in images}
+    status = await deliver(push, images, target, still_allowed=lambda: selected <= allowed())
     return status, len(images) if status == 'submitted' else 0

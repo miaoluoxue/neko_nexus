@@ -81,7 +81,7 @@ def inbound(response, limit, kind):
         raise ValueError('状态或压缩类型不支持')
     media = response.getheader('Content-Type', '').split(';')[0].strip().lower()
     images = {'image/jpeg','image/png','image/webp'}
-    valid = {'image': images, 'json': {'application/json'}, 'text': {'text/plain'},
+    valid = {'image': images, 'video': {'video/mp4'}, 'json': {'application/json'}, 'text': {'text/plain'},
              'wallpaper': images | {'application/json'}}
     if media not in valid[kind] or response.getheader('Content-Disposition'):
         raise ValueError('响应格式不符合预期')

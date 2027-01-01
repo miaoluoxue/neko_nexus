@@ -2,9 +2,42 @@ import hashlib
 import json
 import sqlite3
 from contextlib import contextmanager
+from functools import wraps
 from dataclasses import asdict
 from pathlib import Path
-from . import traffic
+from . import traffic, registry, integrations
+from ..sandbox import channel
+
+
+def switched(data):
+    return bool(data and data.get('direct') is True)
+
+
+def bind_mode(fn):
+    # 整次调用固定一种传输方式，隔离失败时不回退到直连。
+    @wraps(fn)
+    async def bound(*args, **kwargs):
+        token = channel.DIRECT.set(switched(registry.settings()))
+        try:
+            return await fn(*args, **kwargs)
+        finally:
+            channel.DIRECT.reset(token)
+    return bound
+
+
+def enabled(key, digest, scope):
+    data = registry.settings()
+    if not switched(data) or scope not in ('test', 'chat'):
+        return False
+    chat = scope == 'chat'
+    for source in registry.available(chat=chat):
+        if source.key == key:
+            return fingerprint(source) == digest
+    hosts = integrations.platforms(data)
+    for row in integrations.active(data, chat):
+        if row['id'] == key:
+            return fingerprint(row, hosts[row['provider']]) == digest
+    return False
 
 DB = Path(__file__).resolve().parents[1] / 'data/user/security/reviews.sqlite3'
 
@@ -50,11 +83,14 @@ def report():
         return {}, []
     with database() as db:
         permits = {(k, d): s for k, d, s in db.execute('SELECT * FROM permits')}
-        history = db.execute('SELECT * FROM events ORDER BY rowid DESC LIMIT 50').fetchall()
+        # 宿主的 MessagePack 通道不接受 SQLite 返回的元组。
+        history = [list(row) for row in db.execute('SELECT * FROM events ORDER BY rowid DESC LIMIT 50')]
         return permits, history
 
 
 def permitted(key, digest, scope, audit=True):
+    if channel.DIRECT.get():
+        return enabled(key, digest, scope)
     try:
         with database() as db:
             row = db.execute('SELECT scope FROM permits WHERE id=? AND digest=?', (key, digest)).fetchone()

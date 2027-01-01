@@ -18,7 +18,7 @@ enabled = true
 auto_start = false
 
 [permissions.require."system.network:connect"]
-reason = "仅经主人指定的本机回环隧道请求已授权服务。"
+reason = "默认使用本机隔离隧道；主人选择按开关使用时，通过公网 HTTPS 直连已开启的服务。"
 
 [permissions.require."system.fs:read"]
 reason = "读取猫枢本地开关配置。"

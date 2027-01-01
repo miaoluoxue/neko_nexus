@@ -36,7 +36,7 @@ class Alcy(unittest.TestCase):
             if source.key in keys:
                 sec.decide(source.key, sec.fingerprint(source), 'chat')
         guide = app.core.discovery.lookup('来张初音手机壁纸')['builtin.wallpaper']
-        self.assertIn(('miku','portrait'), guide['options'])
+        self.assertIn(['miku','portrait'], guide['options'])
         get = Mock(return_value=('', sample()))
         self.assertEqual(service.resolve('miku','portrait',get)[0], 'alcy_mikump')
         self.assertEqual(service.resolve('miku','any',get)[0], 'alcy_mikuz')

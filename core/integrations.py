@@ -5,7 +5,7 @@ from datetime import datetime
 from threading import Lock
 
 from . import registry as reg, categories
-from .traffic import sensitive_name, valid_host
+from .traffic import sensitive_name, valid_host, outbound
 
 EVENTS = deque(maxlen=80)
 LOCK = Lock()
@@ -139,7 +139,20 @@ def active(data, chat=True):
     if not data or not data['enabled']:
         return []
     rows = []
-    for row in valid_services(data, platforms(data)):
+    hosts = platforms(data)
+    for row in valid_services(data, hosts):
+        if row['kind'] == 'link' or (row['kind'] == 'video' and (chat or row['method'] != 'GET')):
+            continue
+        definition = reg.definition_id(row, hosts[row['provider']])
+        if reg.quarantine_reason(data, row['id'], row, definition):
+            continue
+        if data.get('direct') is True:
+            if not reg.matches_switch(data, row['id'], definition):
+                continue
+            try:
+                outbound(row['path'], row['query'], fixed=True, media=row['kind'] in ('image','video'))
+            except ValueError:
+                continue
         if row['id'] not in data['sources'] or row['provider'] in data.get('disabled_providers', []):
             continue
         if not categories.enabled(data, row['id'], row['kind']):

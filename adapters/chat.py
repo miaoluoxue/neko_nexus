@@ -13,7 +13,7 @@ def remaining():
     return float('inf') if deadline is None else deadline - time.monotonic()
 
 
-async def deliver(push, images, target):
+async def deliver(push, images, target, *, still_allowed=None):
     try:
         parts = []
         ctx = getattr(getattr(push, '__self__', None), 'ctx', None)
@@ -36,6 +36,8 @@ async def deliver(push, images, target):
     # 上传期间控制器可能切换，推送前再核对绑定。
     if channel.BOUND.get() is not None:
         channel.session()
+    if still_allowed is not None and not still_allowed():
+        return 'rejected'
     if remaining() <= 0:
         return 'rejected'
     try:

@@ -47,6 +47,7 @@
         <option value="guofeng">青绿云锦阁</option>
       </select>
     </label>
+    <button id="accessMode" disabled>使用方式</button>
     <label class="masterPick">总开关 <input id="master" type="checkbox" disabled></label>
     <button id="appearance" aria-label="切换深浅主题"></button>
     <button id="refresh" aria-label="刷新配置" title="刷新配置"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></svg></button>
@@ -58,7 +59,7 @@
     <div id="filter">
       <input aria-label="搜索接口" id="search" placeholder="搜索名称、能力编号、平台" type="search">
       <select id="kindFilter" aria-label="返回类型"><option value="">全部返回类型</option></select>
-      <select id="scope" aria-label="筛选状态"><option value="">所有状态</option><option>隔离中</option><option>已授权</option><option>仅测试</option><option>已停用</option></select>
+      <select id="scope" aria-label="筛选状态"><option value="">所有状态</option><option>隔离中</option><option>待许可</option><option>已授权</option><option>仅测试</option><option>已停用</option></select>
     </div>
     <div id="tabs"></div>
     <div id="columns" hidden></div>
@@ -70,9 +71,10 @@
   <form id="form"></form>
   <p id="err" role="alert"></p>
 </dialog>
-<script src="js/host.js"></script>
-<script src="js/editor.js"></script>
-<script src="js/security.js"></script>
-<script src="js/preferences.js"></script><script src="js/panel.js"></script>
+<script src="js/host.js?v=media1"></script>
+<script src="js/editor.js?v=media1"></script>
+<script src="js/security.js?v=media1"></script>
+<script src="js/preferences.js"></script>
+<script src="js/panel.js?v=media1"></script>
 </body>
 </html>

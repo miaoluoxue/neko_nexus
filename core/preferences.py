@@ -10,7 +10,7 @@ OPTIONS = {
     'skin': {'glass','blueprint','candy','retro','diner','deepsea','swiss','postal','ink','anime','guofeng'},
     'theme': {'light','dark','system'},
     'kind': {'','image','text','json','link','video'},
-    'scope': {'','隔离中','已授权','仅测试','已停用'},
+    'scope': {'','隔离中','待许可','已授权','仅测试','已停用'},
 }
 
 

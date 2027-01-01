@@ -24,6 +24,10 @@ def main():
     if args.scope == 'inspect':
         return
     if args.scope != 'revoke':
+        if row.get('kind') == 'video' and args.scope != 'test':
+            raise SystemExit('视频仅支持面板测试')
+        if row['quarantine'] or row['review']['problems']:
+            raise SystemExit('接口已隔离或配置不可用，请在安全审查中处理。')
         print('目标能看到公网 IP 与参数。聊天许可包含测试，动态参数将发送模型提供的内容。')
         print('文本和链接会进入模型上下文，图片将在本机解码。POST 可能改变远端数据。')
         answer = f'{args.scope} {args.key} {row["digest"][:8]}'
