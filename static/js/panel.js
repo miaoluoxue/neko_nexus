@@ -1,12 +1,13 @@
 const $=id=>document.getElementById(id);
 const pages=['能力目录','服务平台','适配实验室','聊天授权','调用记录','分类管理','安全审查'];
 const tips=['按用途归类，点击接口旁的分类可移动。点击审查结论查看风险，聊天开关可单独设置。','绑定 HTTPS 域名。暂停服务平台不会改变单个接口的开关。','粘贴脱敏样本，选择要交给猫娘的内容。分析只在本页进行。','允许猫娘在对话中调用指定接口。停用接口后授权仍保留。','仅保留本次运行最近 80 次通用接口调用，不记录原文和响应。','分类与服务平台相互独立。停用分类不会重置单个接口的开关。','保存时自动检查，点击审查可随时复查。审查不等于授权。'];
-const labels={text:'文本',json:'结构化数据',image:'图片',video:'短视频',link:'链接解析'};
+const labels={text:'文本',json:'结构化数据',card:'JSON 列表图',image:'图片',video:'短视频',link:'链接解析'};
 const paths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1','M8 3h8m-6 0v7L4 20h16l-6-10V3M8 14h8','M3 4h18v13H10l-6 4v-4H3zM8 10l3 3 5-6','M3 12a9 9 0 1 0 3-6L3 9m0-5v5h5m4-2v6l4 2'];
 paths.push('M3 4h7l3 3h8v13H3zM3 10h18');
 paths.push('M12 2L3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6');
 const figures={image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h1',text:'M4 6h16M4 12h16M4 18h9',json:'M9 3H6v7l-3 2 3 2v7h3M15 3h3v7l3 2-3 2v7h-3',video:'M3 5h18v14H3zM10 9l5 3-5 3z',link:'M9 15l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3'};
 let state,tab=0,category='',busy=false;
+figures.card=figures.image;
 const node=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
 function icon(path){const span=node('span');span.innerHTML=`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;return span.firstChild}
 function button(text,fn,cls=''){const b=node('button',cls,text);b.type='button';b.onclick=fn;return b}

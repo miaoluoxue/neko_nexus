@@ -9,7 +9,7 @@ from .traffic import sensitive_name, valid_host, outbound
 
 EVENTS = deque(maxlen=80)
 LOCK = Lock()
-KINDS = ('text', 'json', 'image', 'video', 'link')
+KINDS = ('text', 'json', 'card', 'image', 'video', 'link')
 
 
 def record(key, origin, status, elapsed):
@@ -41,6 +41,26 @@ def platforms(data, issues=None):
 def validate(row, hosts):
     fields = {'id', 'name', 'provider', 'capability', 'description', 'path', 'kind', 'method',
               'input', 'field', 'query', 'priority'}
+    if isinstance(row, dict) and row.get('kind') == 'card':
+        columns, limit = row.get('columns'), row.get('limit')
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise ValueError('列表条数应为 1 至 10')
+        if not isinstance(columns, list) or not 1 <= len(columns) <= 4:
+            raise ValueError('请选择 1 至 4 个列表字段')
+        seen = set()
+        if not isinstance(row.get('field'), str) or any(sensitive_name(k) for k in row['field'].split('.')):
+            raise ValueError('列表路径无效或含敏感字段')
+        for col in columns:
+            if not isinstance(col, dict) or set(col) != {'path', 'label'}:
+                raise ValueError('列表字段定义无效')
+            path, label = col['path'], col['label']
+            if (not isinstance(path, str) or len(path) > 80 or path in seen
+                    or not re.fullmatch(r'[\w-]+(?:\.[\w-]+){0,7}', path)
+                    or any(sensitive_name(k) for k in path.split('.'))
+                    or not isinstance(label, str) or len(label) > 12 or not label.isprintable()):
+                raise ValueError('检查字段路径、重复项、敏感字段或标签长度（最多 12 字）')
+            seen.add(path)
+        fields.update(('columns','limit'))
     if not isinstance(row, dict) or set(row) - {'aliases', 'hint'} != fields:
         raise ValueError('接口定义不完整')
     aliases, hint = row.get('aliases', []), row.get('hint', '')
@@ -49,7 +69,7 @@ def validate(row, hosts):
         raise ValueError('最多填写十个常用说法，每个不超过 32 字')
     if not isinstance(hint, str) or len(hint) > 80 or (hint and not hint.isprintable()):
         raise ValueError('输入说明请用 80 字以内的单行文本')
-    for k in fields - {'priority', 'query'}:
+    for k in fields - {'priority', 'query', 'columns', 'limit'}:
         if not isinstance(row[k], str) or len(row[k]) > 180:
             raise ValueError('字符串字段过长或无效')
     if not all(reg.ID.fullmatch(row[k]) for k in ('id', 'capability')) or not row['name'].strip():

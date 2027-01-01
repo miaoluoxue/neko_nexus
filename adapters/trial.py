@@ -12,7 +12,7 @@ def observe(row, valid):
     if isinstance(field, str):
         field = field.split('.') if field else []
     kind = row.get('kind', 'image')
-    expected = 'json' if field else kind
+    expected = 'json' if field or kind == 'card' else kind
     until = net.EXPIRES.set(time.monotonic() + 12)
     try:
         if not valid():
@@ -34,7 +34,10 @@ def observe(row, valid):
             if dest.netloc != row['host'] or dest.scheme != 'https':
                 return '拦截：图片地址越界'
             return '未完成：图片需二次访问，未跟随'
-        output = channel.process(kind, body, field, row.get('shape','any'))
+        shape = row.get('shape','any')
+        if kind == 'card':
+            shape = [[c['path'] for c in row['columns']], row['limit']]
+        output = channel.process(kind, body, field, shape)
         if not output or not valid():
             return '未完成：结果不可用'
         return '本次响应符合规则，非安全保证'

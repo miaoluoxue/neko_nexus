@@ -109,6 +109,14 @@ class Reviews(unittest.IsolatedAsyncioTestCase):
             self.assertIn('越界',trial.observe(row,lambda:True))
             send.assert_called_once()
 
+    def test_trial_card(self):
+        row = dict(kind='card', field='', columns=[dict(path='title', label='')], limit=3,
+                   host='example.org', path='/news', query={}, review={'problems':[]})
+        with patch.object(trial.net,'send',return_value=('',b'[]')) as send, patch.object(trial.channel,'process') as worker:
+            self.assertIn('符合规则',trial.observe(row,lambda:True))
+            self.assertEqual(send.call_args.kwargs['kind'],'json')
+            worker.assert_called_once_with('card', b'[]', [], [['title'],3])
+
     def test_trial_decode(self):
         row = mgr.snapshot()['rows'][0]
         with patch.object(trial.net,'send',return_value=('',b'raw')), patch.object(trial.channel,'process',return_value=b'processed') as worker:

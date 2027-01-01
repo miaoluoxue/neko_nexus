@@ -42,12 +42,52 @@ class Switches(unittest.IsolatedAsyncioTestCase):
         mgr.update(mgr.snapshot()['revision'], dict(action='service_add', id='random', row=row))
         self.set_flag('source', True, 'random')
 
-    def add_feed(self, kind, field=''):
+    def add_feed(self, kind, field='', **extra):
         self.set_flag('direct', True)
         row = dict(id='feed', provider='alcy', name='随机内容', method='GET', kind=kind,
-                   input='', path='/feed', field=field, query={}, description='', capability='next_item', priority=50)
+                   input='', path='/feed', field=field, query={}, description='', capability='next_item', priority=50, **extra)
         state = mgr.update(mgr.snapshot()['revision'], dict(action='service_add', id='feed', row=row))
         return next(r for r in state['rows'] if r['id']=='feed')
+
+    async def test_news_card(self):
+        from PIL import Image, ImageFont
+        from io import BytesIO
+        cards = app.adapters.cards
+        try:
+            fonts = cards.fonts()
+        except FileNotFoundError:
+            fonts = [ImageFont.load_default(size=s) for s in (38,29,24,20)]
+        cols = [dict(path=p,label='') for p in ('title','details.brief','time')]
+        self.add_feed('card','data',columns=cols,limit=10)
+        self.set_flag('source',True,'feed')
+        self.set_flag('chat',True,'feed')
+        news = dict(title='今日新闻',details=dict(brief='今日简讯'*40),time='12:30',url='https://example.org')
+        raw = json.dumps(dict(data=[news]*12)).encode()
+        self.conn.getresponse.side_effect = [reply(raw,'application/json') for _ in range(2)]
+        push = Mock(return_value={'submitted':True}, __self__=None)
+        with patch.object(cards,'fonts',return_value=fonts):
+            preview = await dispatch('',dict(action='test',id='feed'))
+            result = await invoke('next_item',push=push)
+        push.assert_called_once()
+        parts = push.call_args.kwargs['parts']
+        self.assertEqual(len(parts),1)
+        self.assertEqual(base64.b64decode(preview['image']),parts[0]['data'])
+        with Image.open(BytesIO(parts[0]['data'])) as img:
+            self.assertEqual(img.format,'JPEG')
+            self.assertTrue(1000 < img.height <= 2048)
+        self.assertNotIn('今日新闻',result['summary'])
+        self.assertEqual(self.conn.request.call_count,2)
+
+    def test_card_projection(self):
+        decode = net.channel.decoder.decode
+        raw = b'[{"a":{"b":0},"url":"https://example.org"},{"a":{"b":2}}]'
+        self.assertEqual(json.loads(decode('card',raw,(),[['a.b'],1])),[['0']])
+        for path in ('url','missing','a'):
+            with self.assertRaises(ValueError):
+                decode('card',raw,(),[[path],2])
+        for limit,path in [(11,'title'),(True,'title'),(1,'token'),(1,'a.*')]:
+            with self.assertRaises(ValueError):
+                self.add_feed('card',columns=[dict(path=path,label='')],limit=limit)
 
     async def test_random_plain_text(self):
         self.add_feed('text')

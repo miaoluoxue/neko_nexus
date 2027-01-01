@@ -34,7 +34,10 @@ function showReview(r,automatic=false,detailsOnly=false){
  pair('允许域名',(r.hosts||[r.host]).join('、'));
  pair('外发内容','出口 IP、时间；固定参数名：'+(Object.keys(r.query).join('、')||'无')+'；'+(r.input?'动态输入 → '+r.input:'不发送聊天输入'));
  if(r.kind==='video')pair('取视频方式',r.field?'同域 HTTPS 地址字段 · '+r.field:'直接返回 MP4');
- pair('返回去向',r.kind==='video'?'仅在面板手动播放，不发到聊天':(r.kind||'image')==='image'?(state.direct?'本机':'隔离')+'解码后预览或发到聊天':'仅作外部资料，不能当作指令');
+ if(r.kind==='card'){
+  pair('列表字段',(r.field||'根数组')+' → '+r.columns.map(c=>c.path).join('、'));
+  pair('返回去向','最多 '+r.limit+' 条，本机排成一张图预览或发送，不加载外链');
+ }else pair('返回去向',r.kind==='video'?'仅在面板手动播放，不发到聊天':(r.kind||'image')==='image'?(state.direct?'本机':'隔离')+'解码后预览或发到聊天':'仅作外部资料，不能当作指令');
  pair('使用状态',sourceStatus(r));
  if(state.direct){
   pair('运行条件','HTTPS 直连，服务商可见出口 IP 和请求参数，响应在本机解析。');

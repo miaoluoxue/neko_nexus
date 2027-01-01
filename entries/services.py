@@ -8,6 +8,7 @@ from ..core import integrations as api, registry as reg, security, companion
 from ..adapters.public_api import execute, EXPIRES, GUARD
 from ..sandbox import channel
 from ..adapters.chat import deliver, DEADLINE
+from ..adapters.cards import render_card
 from ..capabilities.wallpaper.service import normalize
 
 
@@ -31,6 +32,9 @@ def adapt(row, host, value, test):
         if not test or channel.process('video', data) != 'mp4':
             raise ValueError('视频校验失败')
         return base64.b64encode(data).decode('ascii')
+    if row['kind'] == 'card':
+        image = render_card(row, data)
+        return base64.b64encode(image).decode() if test else image
     if row['kind'] != 'image':
         return data
     image = normalize(data, 'any', test)
@@ -77,7 +81,7 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
                 break
             if row not in api.active(reg.settings(), not test):
                 break
-            if row['kind'] == 'image' and not test:
+            if row['kind'] in ('image', 'card') and not test:
                 digest = security.fingerprint(row, host)
 
                 def still_allowed():
@@ -88,6 +92,8 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
                 return {'summary': '图片已提交，请勿描述画面。' if status == 'submitted' else '未确认图片交付，不要重试。'}
             status = '成功'
             if test:
+                if row['kind'] == 'card':
+                    return {'image': result}
                 return {row['kind'] if row['kind'] in ('image','video') else 'output': result}
             return {'summary': companion.response(row, result, scene)}
         except PermissionError as exc:
@@ -99,6 +105,10 @@ async def invoke(name, value='', push=None, target=None, scene='general'):
             continue
         except Exception as exc:
             logging.getLogger(__name__).warning('接口失败 id=%s type=%s', row['id'], type(exc).__name__)
+            if test and row['kind'] == 'card' and isinstance(exc, (ValueError, KeyError, IndexError, TypeError)):
+                return {'error':'未生成列表图，请检查 JSON 列表路径、字段、空数据或外链。'}
+            if test and row['kind'] == 'card' and isinstance(exc, (ImportError, FileNotFoundError)):
+                return {'error':'列表图需要 Pillow 和本机中文字体（微软雅黑或 Noto Sans CJK）。'}
             if test and row['kind'] == 'video' and isinstance(exc, ValueError):
                 return {'error':'视频未通过检查。请确认返回 3 MiB 以内的 MP4、同域地址及正确的 JSON 字段。'}
             if isinstance(exc, (ConnectionError, TimeoutError)):

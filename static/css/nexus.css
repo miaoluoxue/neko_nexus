@@ -278,6 +278,10 @@ dialog:has(.steps) form{gap:0;margin-top:12px}
 .steps{padding:18px 22px;overflow:auto;max-height:calc(94dvh - 250px);min-height:min(280px,44dvh)}
 .steps fieldset{gap:15px}
 .steps .line{align-items:end}
+#cardForm{display:grid;gap:12px;min-width:0}
+#columns .line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,40%) auto;align-items:center;margin-bottom:8px}
+#columns label{overflow-wrap:anywhere;min-width:0}
+#cardPreview{max-height:230px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .paste .hint{display:inline;margin-left:8px;font-size:11px;font-weight:400;color:var(--quiet)}
 .paste .line{margin-top:7px}
 .remember{display:flex;align-items:center;gap:8px}

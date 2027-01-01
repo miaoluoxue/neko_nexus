@@ -156,11 +156,14 @@ def execute(row, host, value, check):
     if kind in ('image','video') and not row['field'] and row['method'] == 'GET':
         return media_get(host, row['path'], params, check, kind)
     check()
-    expected = 'json' if row['field'] else kind
+    expected = 'json' if row['field'] or kind == 'card' else kind
     raw = send(host, row['path'], row['method'], params, 8388608 if expected == 'image' else 262144, kind=expected, fixed=True)
     if kind == 'image' and not row['field']:
         return raw
     field = row['field'].split('.') if row['field'] else ()
+    if kind == 'card':
+        paths = [col['path'] for col in row['columns']]
+        return channel.process('card', raw, field, [paths, row['limit']])
     if kind not in ('image','video'):
         if companion.is_weather(row):
             kind = 'weather' if kind == 'json' or field else 'weather_text'

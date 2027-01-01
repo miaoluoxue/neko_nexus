@@ -125,6 +125,28 @@ def check_mp4(raw):
         raise ValueError('缺少视频轨')
 
 
+def card_rows(items, paths, limit):
+    if not isinstance(items, list) or not items:
+        raise ValueError('列表为空或路径无效')
+    rows = []
+    for item in items[:limit]:
+        cells = []
+        for path in paths:
+            value = item
+            for key in path.split('.'):
+                value = value.get(key) if isinstance(value, dict) else None
+            if type(value) not in (str, int, float, bool) or not str(value).strip():
+                cells.append('')
+                continue
+            text = ' '.join(check_text(str(value)).split())
+            cells.append(text[:62] + '…' if len(text) > 63 else text)
+        if any(cells):
+            rows.append(cells)
+    if not rows:
+        raise ValueError('列表没有可展示字段')
+    return json.dumps(rows, ensure_ascii=False).encode()
+
+
 def decode(mode, raw, field=(), shape='any'):
     if mode == 'video':
         check_mp4(raw)
@@ -154,12 +176,14 @@ def decode(mode, raw, field=(), shape='any'):
             return out.getvalue()
     if field and mode == 'weather_text':
         raise ValueError('天气路径须使用结构化模式')
-    if field or mode in ('json', 'weather'):
+    if field or mode in ('json', 'weather', 'card'):
         result = json.loads(raw, object_pairs_hook=unique)
         validate_json(result)
         json.dumps(result, allow_nan=False)
         for key in field:
             result = result[int(key)] if isinstance(result, list) else result[key]
+        if mode == 'card':
+            return card_rows(result, *shape)
         if result is None:
             raise ValueError('字段为空')
         if mode == 'weather':

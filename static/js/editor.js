@@ -69,6 +69,14 @@ function edit(row={},copy=false){
   <div><div class="caption">交付给猫娘的内容</div><div class="choices" id="types"></div></div>
   <label id="imageModeLabel" hidden>图片返回方式<select id="imageMode"><option value="raw">直接返回图片（含随机图）</option><option value="json">JSON 中的图片地址</option></select></label>
   <label id="fieldLabel">JSON 字段路径<input id="field" placeholder="如 data.items.0.title；直返时留空"></label><small id="delivery"></small>
+ <div id="cardForm" hidden>
+  <label>粘贴脱敏 JSON 返回示例（仅本页分析，不保存）<textarea id="cardSample" rows="3" maxlength="262144" placeholder='{"data":[{"title":"今日新闻","brief":"摘要","time":"12:30"}]}'></textarea></label>
+  <div class="line"><button type="button" id="detect">识别列表</button><select class="grow" id="arrayPath" aria-label="列表路径"></select></div>
+  <small>勾选 1–4 个字段，第一项为标题。可上移排序、修改标签，不加载图片或外链。</small>
+  <div id="columns"></div>
+  <label>最多展示条数（1–10）<input type="number" id="cardLimit" min="1" max="10"></label>
+  <small>内容预览 · 长文在成图时省略，实际效果请保存后测试</small><pre id="cardPreview"></pre>
+ </div>
   <label>什么时候使用<input id="description" maxlength="180" placeholder="告诉猫娘适用场景、需要什么输入"></label>
   <label>主人平时怎么说<input id="aliases" placeholder="借书、找本书、查馆藏"></label>
   <small>用顿号或逗号分开，最多十个。仅供本地匹配，不会把这句话发给接口。</small>
@@ -89,6 +97,7 @@ function edit(row={},copy=false){
  }
  choices('categories',{...state.categories,new:'＋ 自定义'},cat,id=>{cat=id;$('customName').hidden=id!=='new';if(id==='new')$('newCategory').focus()});
  $('imageMode').value=row.field?'json':'raw';
+ const cardConfig=setupCards(row);
  function kindChanged(id){
   kind=id;
   const media=kind==='image'||kind==='video';
@@ -97,8 +106,9 @@ function edit(row={},copy=false){
   $('imageModeLabel').firstChild.textContent=kind==='video'?'视频返回方式':'图片返回方式';
   $('imageMode').options[0].textContent=kind==='video'?'直接返回 MP4（含随机视频）':'直接返回图片（含随机图）';
   $('imageMode').options[1].textContent=kind==='video'?'JSON 中的视频地址':'JSON 中的图片地址';
-  $('fieldLabel').hidden=raw;
-  $('delivery').textContent=kind==='video'?(raw?'直接读取视频。':'填写同域 HTTPS 视频地址字段，例如 data.url。')+'仅限 GET、3 MiB 以内 MP4。默认隔离，确认风险后可在面板手动播放，不发到聊天。':
+  $('fieldLabel').hidden=raw||kind==='card';
+  $('cardForm').hidden=kind!=='card';
+  $('delivery').textContent=kind==='card'?'将多条记录合成一张聊天图片，不逐条发送。':kind==='video'?(raw?'直接读取视频。':'填写同域 HTTPS 视频地址字段，例如 data.url。')+'仅限 GET、3 MiB 以内 MP4。默认隔离，确认风险后可在面板手动播放，不发到聊天。':
    raw?'直接读取 JPEG、PNG 或 WebP。随机图通常使用 GET，无需聊天输入或 JSON 样本。':
    ({text:'随机文字直接返回纯文本时留空。若接口返回 JSON，填写文字字段，例如 data.text。',json:'留空时交付整个 JSON。',image:'填写图片地址所在字段，例如 data.url。仅接受同域 HTTPS 地址。',link:'暂不支持外链。'})[kind];
  }
@@ -165,6 +175,7 @@ function edit(row={},copy=false){
   const custom=read('provider')==='+';
   const r={id:read('id'),name:read('apiName'),kind,query:params(),priority:Number(read('priority')),provider:custom?read('platformKey'):read('provider')};
   for(const k of ['description','input','method','path','field','capability'])r[k]=read(k);
+  if(kind==='card')Object.assign(r,cardConfig());
   if(kind==='image'||kind==='video'){
    if($('imageMode').value==='raw')r.field='';
    else if(!r.field)throw Error('请填写 JSON 中媒体地址的字段路径，或选择直接返回。');
